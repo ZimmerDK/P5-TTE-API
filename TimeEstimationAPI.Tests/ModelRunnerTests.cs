@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using TimeEstimationAPI.Models;
@@ -82,6 +83,49 @@ public sealed class ModelRunnerTests
             runner.PredictAsync(new RouteFeatureVector(), CancellationToken.None));
 
         Assert.Contains("timed out", exception.Message);
+    }
+
+    [Fact]
+    public void RouteRequest_reads_per_request_google_opt_out()
+    {
+        var request = JsonSerializer.Deserialize<RouteRequest>(
+            """{"source":"A","destination":"B","useGoogleMaps":false}""");
+
+        Assert.NotNull(request);
+        Assert.False(request!.UseGoogleMaps);
+    }
+
+    [Fact]
+    public void FeatureTransformer_maps_date_time_and_road_types()
+    {
+        var departure = new DateTimeOffset(2026, 9, 26, 14, 30, 0, TimeSpan.Zero);
+        var expectedLocal = departure.ToLocalTime();
+        var route = new UnifiedRoute
+        {
+            Source = "A",
+            Destination = "B",
+            DepartureTime = departure,
+            Segments =
+            [
+                new RouteSegment
+                {
+                    Sequence = 0,
+                    LengthMeters = 2000,
+                    RoadType = "motorway_link",
+                    SpeedLimitKmh = 110,
+                    LaneCount = 3
+                }
+            ]
+        };
+
+        var vector = new FeatureTransformer().Transform(route);
+        var features = Assert.Single(vector.SegmentFeatures);
+
+        Assert.Equal(1, features["is_link"]);
+        Assert.Equal(expectedLocal.Month, features["month_enter_time"]);
+        Assert.Equal(expectedLocal.Hour, features["hour_enter_time"]);
+        Assert.Equal(expectedLocal.Minute, features["minute_enter_time"]);
+        Assert.Equal(expectedLocal.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday ? 1 : 0, features["weekend_enter_time"]);
     }
 
     private static PythonModelRunner CreateRunner(HttpClient client) =>

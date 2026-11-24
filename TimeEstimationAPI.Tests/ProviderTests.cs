@@ -257,6 +257,153 @@ public sealed class ProviderTests
             > capturedBody.IndexOf("\"longitude\":10", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task GoogleRoutesService_throws_when_api_key_is_missing()
+    {
+        var service = new GoogleRoutesService(
+            new HttpClient(),
+            Options.Create(new GoogleMapsOptions { Enabled = true, ApiKey = "" }),
+            Options.Create(new OsmOptions()),
+            new StubGeocodingService());
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.GetRouteMetadataAsync("A", "B", null));
+
+        Assert.Contains("ApiKey is not configured", exception.Message);
+    }
+
+    [Fact]
+    public async Task GoogleRoutesService_handles_error_responses_from_api()
+    {
+        using var httpClient = new HttpClient(new StubHttpMessageHandler(_ =>
+            new HttpResponseMessage(HttpStatusCode.Unauthorized)
+            {
+                Content = new StringContent("API Key Invalid")
+            }));
+
+        var service = new GoogleRoutesService(
+            httpClient,
+            Options.Create(new GoogleMapsOptions { Enabled = true, ApiKey = "invalid-key" }),
+            Options.Create(new OsmOptions()),
+            new StubGeocodingService());
+
+        var exception = await Assert.ThrowsAsync<HttpRequestException>(() =>
+            service.GetRouteMetadataAsync("A", "B", null));
+
+        Assert.Contains("401", exception.Message);
+    }
+
+    [Fact]
+    public async Task TrafficContextEnricher_parses_context_metrics_and_applies_to_segments()
+    {
+        using var httpClient = new HttpClient(new StubHttpMessageHandler(_ =>
+            JsonResponse("""
+            {
+              "roads": {
+                "radii": {
+                  "500": { "road_density_km_per_km2": 4.5 }
+                }
+              },
+              "features": {
+                "500": {
+                  "population_density_people_km2": 1250.0,
+                  "built_volume_density_m3_per_m2": 3.2,
+                  "built_up_fraction": 0.45
+                }
+              }
+            }
+            """)));
+        httpClient.BaseAddress = new Uri("https://context.test/");
+
+        var enricher = new TrafficContextEnricher(
+            httpClient,
+            Options.Create(new ContextOptions
+            {
+                Enabled = true,
+                RadiusMeters = 500,
+                FeatureKey = "road_density"
+            }),
+            NullLogger<TrafficContextEnricher>.Instance);
+
+        var segments = new[]
+        {
+            new RouteSegment
+            {
+                Sequence = 0,
+                Geometry = [new RoutePoint(10.0, 55.0), new RoutePoint(10.002, 55.002)],
+                MissingData = ["density", "speedLimitKmh"]
+            }
+        };
+
+        var result = await enricher.EnrichAsync(segments, CancellationToken.None);
+
+        var enriched = Assert.Single(result);
+        Assert.Equal(4.5, enriched.RoadDensity);
+        Assert.Equal(1250.0, enriched.PopulationDensity);
+        Assert.Equal(3.2, enriched.BuiltVolumeDensity);
+        Assert.Equal(0.45, enriched.BuiltUpFraction);
+        Assert.Equal(4.5, enriched.Density);
+        Assert.DoesNotContain("density", enriched.MissingData);
+        Assert.Contains("speedLimitKmh", enriched.MissingData);
+    }
+
+    [Fact]
+    public async Task TrafficContextEnricher_falls_back_gracefully_when_context_service_fails()
+    {
+        using var httpClient = new HttpClient(new StubHttpMessageHandler(_ =>
+            new HttpResponseMessage(HttpStatusCode.InternalServerError)));
+        httpClient.BaseAddress = new Uri("https://context.test/");
+
+        var enricher = new TrafficContextEnricher(
+            httpClient,
+            Options.Create(new ContextOptions { Enabled = true }),
+            NullLogger<TrafficContextEnricher>.Instance);
+
+        var segments = new[]
+        {
+            new RouteSegment
+            {
+                Sequence = 0,
+                Geometry = [new RoutePoint(10.0, 55.0)]
+            }
+        };
+
+        var result = await enricher.EnrichAsync(segments, CancellationToken.None);
+
+        var enriched = Assert.Single(result);
+        Assert.Equal(0.0, enriched.Density);
+        Assert.Equal(0.0, enriched.RoadDensity);
+    }
+
+    [Fact]
+    public async Task TrafficContextEnricher_skips_http_call_when_density_already_populated()
+    {
+        using var httpClient = new HttpClient(new StubHttpMessageHandler(_ =>
+            throw new InvalidOperationException("HTTP call should not be made")));
+        httpClient.BaseAddress = new Uri("https://context.test/");
+
+        var enricher = new TrafficContextEnricher(
+            httpClient,
+            Options.Create(new ContextOptions { Enabled = true }),
+            NullLogger<TrafficContextEnricher>.Instance);
+
+        var segments = new[]
+        {
+            new RouteSegment
+            {
+                Sequence = 0,
+                Density = 10.0,
+                RoadDensity = 10.0,
+                PopulationDensity = 50.0
+            }
+        };
+
+        var result = await enricher.EnrichAsync(segments, CancellationToken.None);
+
+        var enriched = Assert.Single(result);
+        Assert.Equal(10.0, enriched.Density);
+    }
+
     // Checks that useful road details from Overpass get applied to the right segment.
     [Fact]
     public async Task OsmTagEnricher_applies_matching_way_tags()
