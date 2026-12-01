@@ -60,23 +60,13 @@ public sealed class ModelService
             }).ToArray()
         };
 
-        var googleFullRouteData = CreateGoogleFullRouteData(route, segmentPredictions);
         return new RouteResponse
         {
             ModelRouteTimeSeconds = segmentPredictions.Sum(),
             ProviderRouteTimeSeconds = route.ProviderRouteTimeSeconds,
             RouteProvider = route.SelectedProvider,
             RouteDistanceM = route.DistanceMeters ?? 0,
-            GoogleComparison = googleFullRouteData is null
-                ? null
-                : new GoogleComparison
-                {
-                    GoogleDistanceMeters = googleFullRouteData.GoogleDistanceMeters,
-                    GoogleRouteTimeSeconds = googleFullRouteData.GoogleRouteTimeSeconds,
-                    GoogleVsModelDeltaSeconds = googleFullRouteData.GoogleVsModelDeltaSeconds,
-                    GoogleVsProviderDeltaSeconds = googleFullRouteData.GoogleVsProviderDeltaSeconds,
-                    GoogleRouteTimeNoTrafficSeconds = googleFullRouteData.GoogleRouteTimeNoTrafficSeconds
-                },
+            GoogleComparison = CreateGoogleComparison(route, segmentPredictions),
             ModelName = prediction.ModelName,
             Route = route,
             Features = new Dictionary<string, object>
@@ -90,12 +80,11 @@ public sealed class ModelService
                 ["distanceMeters"] = route.DistanceMeters ?? 0,
                 ["missingData"] = route.MissingData.Count > 0,
                 ["missingDataFields"] = route.MissingData
-            },
-            GoogleFullRouteData = googleFullRouteData
+            }
         };
     }
 
-    private static GoogleFullRouteData? CreateGoogleFullRouteData(
+    private static GoogleComparison? CreateGoogleComparison(
         UnifiedRoute route,
         IReadOnlyList<double> modelSegmentTimes)
     {
@@ -107,33 +96,7 @@ public sealed class ModelService
         var googleTotal = google.ProviderRouteTimeSeconds;
         var providerTotal = route.ProviderRouteTimeSeconds;
         var modelTotal = modelSegmentTimes.Sum();
-        var totalDistance = route.Segments.Sum(segment => segment.LengthMeters ?? 0);
-        var googleSegments = route.Segments.Select((segment, index) =>
-        {
-            double? weight = totalDistance > 0
-                ? (segment.LengthMeters ?? 0) / totalDistance
-                : null;
-            double? googleTime = googleTotal.HasValue && weight.HasValue
-                ? googleTotal.Value * weight.Value
-                : null;
-            var providerTime = segment.ProviderSegmentTimeSeconds;
-            var modelTime = modelSegmentTimes[index];
-            return new GoogleSegmentComparison
-            {
-                Sequence = segment.Sequence,
-                GoogleTimeSeconds = googleTime,
-                ProviderTimeSeconds = providerTime,
-                ModelTimeSeconds = modelTime,
-                GoogleVsModelDeltaSeconds = googleTime.HasValue
-                    ? googleTime.GetValueOrDefault() - modelTime
-                    : null,
-                GoogleVsProviderDeltaSeconds = googleTime.HasValue && providerTime.HasValue
-                    ? googleTime.GetValueOrDefault() - providerTime.GetValueOrDefault()
-                    : null
-            };
-        }).ToArray();
-
-        return new GoogleFullRouteData
+        return new GoogleComparison
         {
             GoogleDistanceMeters = google.DistanceMeters,
             GoogleRouteTimeSeconds = googleTotal,
@@ -143,8 +106,7 @@ public sealed class ModelService
             GoogleVsProviderDeltaSeconds = googleTotal.HasValue && providerTotal.HasValue
                 ? googleTotal.Value - providerTotal.Value
                 : null,
-            GoogleRouteTimeNoTrafficSeconds = google.StaticRouteTimeSeconds,
-            Segments = googleSegments
+            GoogleRouteTimeNoTrafficSeconds = google.StaticRouteTimeSeconds
         };
     }
 

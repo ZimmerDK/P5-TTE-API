@@ -333,6 +333,79 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
         Assert.Equal(1, document.RootElement.GetProperty("features").GetProperty("viaCount").GetInt32());
     }
 
+    [Fact]
+    [Trait("Category", "Unit")]
+    public void Response_rounds_time_values_but_preserves_distance_precision_and_route_level_google_comparison()
+    {
+        var response = new RouteResponse
+        {
+            ModelRouteTimeSeconds = 34.00356789,
+            ProviderRouteTimeSeconds = 5463.36625678,
+            RouteDistanceM = 67.12345678,
+            GoogleComparison = new GoogleComparison
+            {
+                GoogleDistanceMeters = 420.12345678,
+                GoogleRouteTimeSeconds = 69.12345678,
+                GoogleVsModelDeltaSeconds = -6.78901234,
+                GoogleVsProviderDeltaSeconds = 1.23456789,
+                GoogleRouteTimeNoTrafficSeconds = 67.12345678
+            },
+            Route = new UnifiedRoute
+            {
+                Source = "A",
+                Destination = "B",
+                DistanceMeters = 67.12345678,
+                ProviderRouteTimeSeconds = 5463.36625678,
+                Segments =
+                [
+                    new RouteSegment
+                    {
+                        Sequence = 0,
+                        LengthMeters = 67.12345678,
+                        ProviderSegmentTimeSeconds = 34.00356789,
+                        ModelSegmentTimeSeconds = 69.12345678
+                    }
+                ],
+                ProviderData =
+                [
+                    new RouteProviderData
+                    {
+                        Provider = "OSRM",
+                        DistanceMeters = 67.12345678,
+                        ProviderRouteTimeSeconds = 5463.36625678,
+                        StaticRouteTimeSeconds = 420.12345678,
+                        IsAvailable = true
+                    }
+                ]
+            }
+        };
+        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        using var document = JsonDocument.Parse(JsonSerializer.Serialize(response, options));
+        var root = document.RootElement;
+        var route = root.GetProperty("route");
+        var google = root.GetProperty("googleComparison");
+
+        Assert.Equal("34.00357", root.GetProperty("modelRouteTimeSeconds").GetRawText());
+        Assert.Equal("5463.36626", root.GetProperty("providerRouteTimeSeconds").GetRawText());
+        Assert.Equal("67.12345678", root.GetProperty("routeDistanceM").GetRawText());
+        Assert.Equal("69.12346", google.GetProperty("googleRouteTimeSeconds").GetRawText());
+        Assert.Equal("-6.78901", google.GetProperty("googleVsModelDeltaSeconds").GetRawText());
+        Assert.Equal(
+            "34.00357",
+            route.GetProperty("segments")[0].GetProperty("providerSegmentTimeSeconds").GetRawText());
+        Assert.Equal(
+            "69.12346",
+            route.GetProperty("segments")[0].GetProperty("modelSegmentTimeSeconds").GetRawText());
+        Assert.Equal(
+            "5463.36626",
+            route.GetProperty("providerData")[0].GetProperty("providerRouteTimeSeconds").GetRawText());
+        Assert.Equal(
+            "67.12345678",
+            route.GetProperty("segments")[0].GetProperty("lengthMeters").GetRawText());
+        Assert.False(root.TryGetProperty("googleFullRouteData", out _));
+        Assert.False(google.TryGetProperty("segments", out _));
+    }
+
     private sealed class TestModelRunner(
         IReadOnlyList<double?>? segmentTimes = null,
         double? routeTime = null) : ITravelTimeModelRunner

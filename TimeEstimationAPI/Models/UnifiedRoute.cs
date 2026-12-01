@@ -10,8 +10,13 @@ public sealed record RouteSegment
     public IReadOnlyList<RoutePoint> Geometry { get; init; } = [];
     public IReadOnlyList<long> NodeIds { get; init; } = [];
     public double? LengthMeters { get; init; }
+
+    [JsonConverter(typeof(NullableRoundedSecondsJsonConverter))]
     public double? ProviderSegmentTimeSeconds { get; init; }
+
+    [JsonConverter(typeof(NullableRoundedSecondsJsonConverter))]
     public double? ModelSegmentTimeSeconds { get; init; }
+
     public long? OsmWayId { get; init; }
     public string? RoadType { get; init; }
     public double? SpeedLimitKmh { get; init; }
@@ -35,8 +40,13 @@ public sealed record RouteProviderData
 {
     public required string Provider { get; init; }
     public double? DistanceMeters { get; init; }
+
+    [JsonConverter(typeof(NullableRoundedSecondsJsonConverter))]
     public double? ProviderRouteTimeSeconds { get; init; }
+
+    [JsonConverter(typeof(NullableRoundedSecondsJsonConverter))]
     public double? StaticRouteTimeSeconds { get; init; }
+
     public string? RoadType { get; init; }
     public double? SpeedLimitKmh { get; init; }
     public int? TrafficSignalCount { get; init; }
@@ -63,7 +73,10 @@ public sealed record UnifiedRoute
     public string? RoadType { get; init; }
     public double? SpeedLimitKmh { get; init; }
     public int? TrafficSignalCount { get; init; }
+
+    [JsonConverter(typeof(NullableRoundedSecondsJsonConverter))]
     public double? ProviderRouteTimeSeconds { get; init; }
+
     public string? SelectedProvider { get; init; }
     public IReadOnlyCollection<string> MissingData { get; init; } = [];
     public IReadOnlyList<RouteSegment> Segments { get; init; } = [];

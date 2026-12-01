@@ -46,7 +46,8 @@ Then enable it explicitly with the launcher:
 ```
 
 The API uses existing OSM/Nominatim geocoding and sends those coordinates to Google's Routes API. 
-Google is an additional comparison provider and does not replace OSRM. Response includes optional `googleComparison` metrics for whole route and each segment, including Google's no-traffic route duration. Leave `-UseGoogle` out to make no Google requests, or change the `UseGoogleMaps` value in individual json request body to `false` to opt out even when Google Maps Routes API is enabled globally:
+Google is an additional comparison provider and does not replace OSRM. Response includes optional route-level `googleComparison` metrics, including Google's no-traffic route duration. It does not include Google estimates for individual model segments because Google's route legs do not correspond to the OSM-based segment boundaries the TTE-API uses. 
+Leave `-UseGoogle` out to make no Google requests, or change the `UseGoogleMaps` value in an individual JSON request body to `false` to opt out even when Google Maps Routes API is enabled globally:
 ```json
 {
   "source": "Aalborg Station, Denmark",
@@ -64,6 +65,7 @@ Each user must use their own Google Cloud / Google Maps Platform API key.
 Google Cloud billing and API quotas are controlled by Google Cloud, not by this API. Enable only the Routes API, restrict the key to the Routes API and your server environment, and configure a budget/quota alert. A budget alert does NOT mean a hard spending cap, so do not enable Google if you require an absolute guarantee of zero billing.
 
 Comparison deltas use `Google – comparison`: positive means Google estimated more seconds, while negative means Google estimated fewer seconds.
+Time values and time deltas in API JSON responses are rounded to at most five decimal places. Distance and feature values are not rounded by this setting.
 
 - **ASP.NET Core API**: `http://localhost:5073`
 - **Python ML Service**: `http://127.0.0.1:8001`

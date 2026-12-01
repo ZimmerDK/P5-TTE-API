@@ -40,12 +40,13 @@ Settings can be configured in `appsettings.json` or via `.env` variables (see ml
   - `GoogleMaps:ApiKey`: Server-side Google API key, supplied through the ignored `ml-service\.env` file as `GoogleMaps__ApiKey` or through user secrets.
   - `GoogleMaps:RoutesUrl`: Google Routes API endpoint. The default is `https://routes.googleapis.com/directions/v2:computeRoutes`.
 
-Google uses the existing OSM/Nominatim geocoding flow and does not geocode addresses itself. When enabled, its route duration and distance are returned as `googleComparison` alongside the primary provider and model estimate. 
+Google uses the existing OSM/Nominatim geocoding flow and does not geocode addresses itself. When enabled, its route-level duration and distance are returned as `googleComparison` alongside the primary provider and model estimate. The API does not expose Google estimates for individual model segments because Google route legs do not map one-to-one to the TTE-API's OSM-based segments.
 Google comparison is opt-in and should remain disabled unless a request needs it. The API key shouldn't be committed to config or GitHub.
 
 Requests can set `useGoogleMaps` to `false` to opt out for that one request even when the Google comparison provider is enabled globally. If omitted, the configured launcher setting is used.
 
 Comparison deltas use `Google – comparison`: a positive value means Google estimated more seconds (i.e. slower), a negative value means Google estimated fewer seconds (i.e. faster), while zero means they matched.
+Time values and time deltas in API JSON responses are rounded to at most five decimal places. Distance and feature values are not rounded by this setting.
 
 ---
 
