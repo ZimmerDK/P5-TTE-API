@@ -12,7 +12,8 @@ public sealed class DevelopmentRouteProvider : IRouteProvider
         string destination,
         List<string>? waypoints,
         CancellationToken cancellationToken = default,
-        IReadOnlyList<RoutePoint>? resolvedLocations = null)
+        IReadOnlyList<RoutePoint>? resolvedLocations = null,
+        DateTimeOffset? departureTime = null)
     {
         var segmentCount = Math.Max((waypoints?.Count ?? 0) + 1, 1);
         var segments = Enumerable.Range(0, segmentCount)

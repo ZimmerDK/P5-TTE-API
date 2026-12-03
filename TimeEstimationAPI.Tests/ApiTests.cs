@@ -50,7 +50,7 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
             source = "A",
             destination = "B",
             via = new[] { "C", "D" },
-            departureTime = "2026-09-24T08:30:00Z",
+            departureTime = "2027-01-31T14:30:00+01:00",
         });
 
         response.EnsureSuccessStatusCode();
@@ -67,7 +67,7 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
             source = "Stockholm",
             destination = "Gothenburg",
             via = Array.Empty<string>(),
-            departureTime = "2026-10-08T12:00:00Z",
+            departureTime = "2027-01-31T14:30:00+01:00",
         });
 
         response.EnsureSuccessStatusCode();
@@ -91,7 +91,7 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
             source = "",
             destination = "",
             via = Array.Empty<string>(),
-            departureTime = "2026-09-24T08:30:00Z",
+            departureTime = "2027-01-31T14:30:00+01:00",
         });
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
@@ -106,6 +106,7 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
 
         Assert.NotNull(request);
         Assert.False(request!.UseGoogleMaps);
+        Assert.Null(request.DepartureTime);
     }
 
     [Fact]
@@ -134,7 +135,7 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
                     isIntersection = true
                 }
             },
-            departureTime = "2026-09-24T08:30:00Z",
+            departureTime = "2027-01-31T14:30:00+01:00",
         });
 
         response.EnsureSuccessStatusCode();
@@ -154,7 +155,7 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
             source = "Stockholm",
             destination = "Gothenburg",
             via = Array.Empty<string>(),
-            departureTime = "2026-09-24T08:30:00Z",
+            departureTime = "2027-01-31T14:30:00+01:00",
         });
 
         response.EnsureSuccessStatusCode();
@@ -184,7 +185,7 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
                     isTunnel = false
                 }
             },
-            departureTime = "2026-09-24T08:30:00Z",
+            departureTime = "2027-01-31T14:30:00+01:00",
         });
 
         response.EnsureSuccessStatusCode();
@@ -243,7 +244,7 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
         var response = await _client.PostAsJsonAsync("/api/routes/model-only", new
         {
             segments = Array.Empty<object>(),
-            departureTime = "2026-09-24T08:30:00Z"
+            departureTime = "2027-01-31T14:30:00+01:00"
         });
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
@@ -325,7 +326,7 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
             source = "A",
             destination = "B",
             via = new[] { "", "C", "  " },
-            departureTime = "2026-09-24T08:30:00Z"
+            departureTime = "2027-01-31T14:30:00+01:00"
         });
 
         response.EnsureSuccessStatusCode();

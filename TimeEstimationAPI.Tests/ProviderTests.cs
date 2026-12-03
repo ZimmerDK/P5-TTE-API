@@ -200,34 +200,29 @@ public sealed class ProviderTests
     }
 
     [Fact]
-    public async Task GoogleRoutesService_sends_ordered_via_points_and_parses_route()
+    public async Task GoogleRoutesService_sends_ordered_via_points_and_parses_recorded_route()
     {
         HttpRequestMessage? capturedRequest = null;
         string? capturedBody = null;
+        var departureTime = DateTimeOffset.UtcNow.AddDays(1);
+        var fixturePath = Path.Combine(
+            AppContext.BaseDirectory,
+            "TestData",
+            "google-routes-response.json");
+        var fixtureResponse = await File.ReadAllTextAsync(fixturePath);
+        var apiKey = Guid.NewGuid().ToString("N");
         using var httpClient = new HttpClient(new StubHttpMessageHandler(request =>
         {
             capturedRequest = request;
             capturedBody = request.Content?.ReadAsStringAsync().GetAwaiter().GetResult();
-            return JsonResponse("""
-            {
-              "routes": [{
-                "distanceMeters": 1200,
-                "duration": "90s",
-                "staticDuration": "80s",
-                "legs": [
-                  {"distanceMeters": 500, "duration": "40s"},
-                  {"distanceMeters": 700, "duration": "50s"}
-                ]
-              }]
-            }
-            """);
+            return JsonResponse(fixtureResponse);
         }));
         var service = new GoogleRoutesService(
             httpClient,
             Options.Create(new GoogleMapsOptions
             {
                 Enabled = true,
-                ApiKey = "test-key"
+                ApiKey = apiKey
             }),
             Options.Create(new OsmOptions
             {
@@ -235,26 +230,47 @@ public sealed class ProviderTests
             }),
             new MappingGeocodingService(new Dictionary<string, RoutePoint>
             {
-                ["source"] = new(10, 55),
-                ["via"] = new(10.1, 55.1),
-                ["destination"] = new(10.2, 55.2)
+                ["Thulevej 44, 4.tv, 9210 Aalborg SØ, Denmark"] = new(9.9460390, 57.0213570),
+                ["Circle K, Hadsundvej 212, 9220 Aalborg, Denmark"] = new(9.9673010, 57.0203030),
+                ["Gallery Hair, Hadsundvej 140A, 9000 Aalborg, Denmark"] = new(9.9578180, 57.0283500)
             }));
 
-        var result = await service.GetRouteMetadataAsync("source", "destination", ["via"]);
+        var result = await service.GetRouteMetadataAsync(
+            "Thulevej 44, 4.tv, 9210 Aalborg SØ, Denmark",
+            "Gallery Hair, Hadsundvej 140A, 9000 Aalborg, Denmark",
+            ["Circle K, Hadsundvej 212, 9220 Aalborg, Denmark"],
+            departureTime: departureTime);
 
-        Assert.Equal(1200, result.DistanceMeters);
-        Assert.Equal(90, result.ProviderRouteTimeSeconds);
-        Assert.Equal(80, result.StaticRouteTimeSeconds);
-        Assert.Equal(2, result.Segments.Count);
+        Assert.Equal(2988, result.DistanceMeters);
+        Assert.Equal(614, result.ProviderRouteTimeSeconds);
+        Assert.Equal(606, result.StaticRouteTimeSeconds);
+        var segment = Assert.Single(result.Segments);
+        Assert.Equal(2989, segment.LengthMeters);
+        Assert.Equal(614, segment.ProviderSegmentTimeSeconds);
         Assert.NotNull(capturedRequest);
-        Assert.Equal("test-key", capturedRequest!.Headers.GetValues("X-Goog-Api-Key").Single());
+        Assert.Equal(HttpMethod.Post, capturedRequest!.Method);
+        Assert.Equal("https://routes.googleapis.com/directions/v2:computeRoutes", capturedRequest.RequestUri!.ToString());
+        Assert.Equal(apiKey, capturedRequest.Headers.GetValues("X-Goog-Api-Key").Single());
         var fieldMask = capturedRequest.Headers.GetValues("X-Goog-FieldMask").Single();
         Assert.Contains("routes.staticDuration", fieldMask);
         Assert.DoesNotContain("navigationInstruction", fieldMask);
         Assert.DoesNotContain("travelAdvisory", fieldMask);
-        Assert.Contains("\"via\":true", capturedBody);
-        Assert.True(capturedBody!.IndexOf("\"longitude\":10.1", StringComparison.Ordinal)
-            > capturedBody.IndexOf("\"longitude\":10", StringComparison.Ordinal));
+        using var requestDocument = System.Text.Json.JsonDocument.Parse(capturedBody!);
+        var requestRoot = requestDocument.RootElement;
+        Assert.Equal("DRIVE", requestRoot.GetProperty("travelMode").GetString());
+        Assert.Equal("TRAFFIC_AWARE", requestRoot.GetProperty("routingPreference").GetString());
+        Assert.Equal(departureTime, requestRoot.GetProperty("departureTime").GetDateTimeOffset());
+        var origin = requestRoot.GetProperty("origin").GetProperty("location").GetProperty("latLng");
+        Assert.Equal(57.0213570, origin.GetProperty("latitude").GetDouble());
+        Assert.Equal(9.9460390, origin.GetProperty("longitude").GetDouble());
+        var destination = requestRoot.GetProperty("destination").GetProperty("location").GetProperty("latLng");
+        Assert.Equal(57.0283500, destination.GetProperty("latitude").GetDouble());
+        Assert.Equal(9.9578180, destination.GetProperty("longitude").GetDouble());
+        var via = Assert.Single(requestRoot.GetProperty("intermediates").EnumerateArray());
+        Assert.True(via.GetProperty("via").GetBoolean());
+        var viaLocation = via.GetProperty("location").GetProperty("latLng");
+        Assert.Equal(57.0203030, viaLocation.GetProperty("latitude").GetDouble());
+        Assert.Equal(9.9673010, viaLocation.GetProperty("longitude").GetDouble());
     }
 
     [Fact]
@@ -275,6 +291,7 @@ public sealed class ProviderTests
     [Fact]
     public async Task GoogleRoutesService_handles_error_responses_from_api()
     {
+        var apiKey = Guid.NewGuid().ToString("N");
         using var httpClient = new HttpClient(new StubHttpMessageHandler(_ =>
             new HttpResponseMessage(HttpStatusCode.Unauthorized)
             {
@@ -283,7 +300,7 @@ public sealed class ProviderTests
 
         var service = new GoogleRoutesService(
             httpClient,
-            Options.Create(new GoogleMapsOptions { Enabled = true, ApiKey = "invalid-key" }),
+            Options.Create(new GoogleMapsOptions { Enabled = true, ApiKey = apiKey }),
             Options.Create(new OsmOptions()),
             new StubGeocodingService());
 
@@ -291,6 +308,71 @@ public sealed class ProviderTests
             service.GetRouteMetadataAsync("A", "B", null));
 
         Assert.Contains("401", exception.Message);
+    }
+
+    [Fact]
+    public async Task GoogleRoutesService_throws_when_response_contains_no_routes()
+    {
+        string? capturedBody = null;
+        using var httpClient = new HttpClient(new StubHttpMessageHandler(request =>
+        {
+            capturedBody = request.Content?.ReadAsStringAsync().GetAwaiter().GetResult();
+            return JsonResponse("""{"routes":[]}""");
+        }));
+        var service = new GoogleRoutesService(
+            httpClient,
+            Options.Create(new GoogleMapsOptions
+            {
+                Enabled = true,
+                ApiKey = Guid.NewGuid().ToString("N")
+            }),
+            Options.Create(new OsmOptions()),
+            new StubGeocodingService());
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.GetRouteMetadataAsync("A", "B", null));
+
+        Assert.Contains("no routes", exception.Message);
+        using var requestDocument = System.Text.Json.JsonDocument.Parse(capturedBody!);
+        Assert.False(requestDocument.RootElement.TryGetProperty("departureTime", out _));
+    }
+
+    [Fact]
+    public async Task GoogleRoutesService_rejects_departure_time_in_past()
+    {
+        var service = new GoogleRoutesService(
+            new HttpClient(),
+            Options.Create(new GoogleMapsOptions { Enabled = true, ApiKey = Guid.NewGuid().ToString("N") }),
+            Options.Create(new OsmOptions()),
+            new StubGeocodingService());
+
+        var exception = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
+            service.GetRouteMetadataAsync(
+                "A",
+                "B",
+                null,
+                departureTime: DateTimeOffset.UtcNow.AddDays(-1)));
+
+        Assert.Contains("future departureTime", exception.Message);
+    }
+
+    [Fact]
+    public async Task GoogleRoutesService_rejects_departure_time_more_than_365_days_ahead()
+    {
+        var service = new GoogleRoutesService(
+            new HttpClient(),
+            Options.Create(new GoogleMapsOptions { Enabled = true, ApiKey = Guid.NewGuid().ToString("N") }),
+            Options.Create(new OsmOptions()),
+            new StubGeocodingService());
+
+        var exception = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
+            service.GetRouteMetadataAsync(
+                "A",
+                "B",
+                null,
+                departureTime: DateTimeOffset.UtcNow.AddDays(366)));
+
+        Assert.Contains("365 days", exception.Message);
     }
 
     [Fact]

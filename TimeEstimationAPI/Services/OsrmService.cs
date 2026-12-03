@@ -31,7 +31,8 @@ public sealed class OsrmService(
         string destination,
         List<string>? waypoints,
         CancellationToken cancellationToken = default,
-        IReadOnlyList<RoutePoint>? resolvedLocations = null)
+        IReadOnlyList<RoutePoint>? resolvedLocations = null,
+        DateTimeOffset? departureTime = null)
     {
         var locations = resolvedLocations?.ToList() ?? [];
         if (resolvedLocations is null)

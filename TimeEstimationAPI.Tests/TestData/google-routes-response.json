@@ -1,0 +1,15 @@
+{
+  "routes": [
+    {
+      "legs": [
+        {
+          "distanceMeters": 2989,
+          "duration": "614s"
+        }
+      ],
+      "distanceMeters": 2988,
+      "duration": "614s",
+      "staticDuration": "606s"
+    }
+  ]
+}

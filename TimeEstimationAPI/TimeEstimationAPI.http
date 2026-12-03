@@ -78,7 +78,7 @@ Content-Type: application/json
   "source": "Aalborg Station, Denmark",
   "destination": "Karolinelundsvej 45, 9000 Aalborg, Denmark",
   "via": [],
-  "departureTime": "2026-10-27T14:30:00+01:00",
+  "departureTime": "2027-01-31T14:30:00+01:00",
   "useGoogleMaps": false
 }
 
@@ -89,8 +89,9 @@ Content-Type: application/json
 {
   "source": "Thulevej 44, 4.tv, 9210 Aalborg SØ, Denmark",
   "destination": "Gallery Hair, Hadsundvej 140A, 9000 Aalborg, Denmark",
-  "departureTime": "2026-10-27T14:30:00+01:00",
-  "useGoogleMaps": false
+  "via": ["Circle K, Hadsundvej 212, 9220 Aalborg, Denmark"],
+  "departureTime": "2027-01-31T14:30:00+01:00",
+  "useGoogleMaps": true
 }
 
 ### Estimate Route (Urban Short Route: Aalborg Station to Aalborg University)
@@ -101,7 +102,7 @@ Content-Type: application/json
   "source": "Aalborg Station, Denmark",
   "destination": "Aalborg Universitet, Denmark",
   "via": [],
-  "departureTime": "2026-10-27T08:30:00+01:00",
+  "departureTime": "2027-01-31T14:30:00+01:00",
   "useGoogleMaps": false
 }
 
@@ -113,7 +114,7 @@ Content-Type: application/json
   "source": "København H, Copenhagen",
   "destination": "Nyhavn, Copenhagen",
   "via": [],
-  "departureTime": "2026-10-27T08:30:00+01:00",
+  "departureTime": "2027-01-31T14:30:00+01:00",
   "useGoogleMaps": false
 }
 
@@ -163,7 +164,7 @@ Content-Type: application/json
       "isTunnel": false
     }
   ],
-  "departureTime": "2026-10-27T08:30:00+01:00"
+  "departureTime": "2027-01-31T14:30:00+01:00"
 }
 
 ### Invalid Estimate Validation Check
@@ -174,6 +175,6 @@ Content-Type: application/json
   "source": "",
   "destination": "",
   "via": [],
-  "departureTime": "2026-10-27T08:30:00+01:00",
+  "departureTime": "2027-01-31T14:30:00+01:00",
   "useGoogleMaps": false
 }

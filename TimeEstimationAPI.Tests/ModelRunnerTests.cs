@@ -98,7 +98,7 @@ public sealed class ModelRunnerTests
     [Fact]
     public void FeatureTransformer_maps_date_time_and_road_types()
     {
-        var departure = new DateTimeOffset(2026, 9, 26, 14, 30, 0, TimeSpan.Zero);
+        var departure = new DateTimeOffset(2027, 1, 31, 14, 30, 0, TimeSpan.FromHours(1));
         var expectedLocal = departure.ToLocalTime();
         var route = new UnifiedRoute
         {

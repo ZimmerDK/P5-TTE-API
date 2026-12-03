@@ -11,7 +11,8 @@ public interface IRouteProvider
         string destination,
         List<string>? waypoints,
         CancellationToken cancellationToken = default,
-        IReadOnlyList<RoutePoint>? resolvedLocations = null);
+        IReadOnlyList<RoutePoint>? resolvedLocations = null,
+        DateTimeOffset? departureTime = null);
 }
 
 /// <summary>Common route data returned by a routing provider.</summary>

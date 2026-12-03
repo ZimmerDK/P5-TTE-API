@@ -21,6 +21,7 @@ public sealed class RouteDataCollector(
             ?? throw new ArgumentException("Source is required when routing from locations.");
         var destination = request.Destination
             ?? throw new ArgumentException("Destination is required when routing from locations.");
+        var departureTime = request.DepartureTime ?? DateTimeOffset.UtcNow;
         var providerData = new List<RouteProviderData>();
         var configuredGoogleEnabled = googleMapsOptions.Value.Enabled;
         var useGoogleMaps = request.UseGoogleMaps ?? configuredGoogleEnabled;
@@ -46,7 +47,12 @@ public sealed class RouteDataCollector(
             try
             {
                 var data = await provider.GetRouteMetadataAsync(
-                    source, destination, request.Via, cancellationToken, resolvedLocations);
+                    source,
+                    destination,
+                    request.Via,
+                    cancellationToken,
+                    resolvedLocations,
+                    request.DepartureTime);
                 // OSRM supplies the route geometry; Overpass supplies the OSM tags.
                 if (provider is OsrmService)
                     data.Segments = await osmTagEnricher.EnrichAsync(data.Segments, cancellationToken);
@@ -92,7 +98,7 @@ public sealed class RouteDataCollector(
             Source = source,
             Destination = destination,
             Via = request.Via,
-            DepartureTime = request.DepartureTime,
+            DepartureTime = departureTime,
             DistanceMeters = primary.DistanceMeters,
             RoadType = primary.RoadType,
             SpeedLimitKmh = primary.SpeedLimitKmh,

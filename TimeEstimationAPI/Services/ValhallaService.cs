@@ -28,7 +28,8 @@ public sealed class ValhallaService(
         string destination,
         List<string>? waypoints,
         CancellationToken cancellationToken = default,
-        IReadOnlyList<RoutePoint>? resolvedLocations = null)
+        IReadOnlyList<RoutePoint>? resolvedLocations = null,
+        DateTimeOffset? departureTime = null)
     {
         var locations = resolvedLocations is not null
             ? resolvedLocations.Select(point => (point.Longitude, point.Latitude)).ToList()

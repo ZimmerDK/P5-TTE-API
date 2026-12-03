@@ -26,7 +26,7 @@ public sealed record RouteRequest
     /// <summary>Ordered road segments supplied by the caller.</summary>
     public List<RouteSegmentInput> Segments { get; init; } = [];
 
-    public DateTimeOffset DepartureTime { get; init; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset? DepartureTime { get; init; }
 }
 
 public sealed record RouteSegmentInput

@@ -34,10 +34,12 @@ public sealed class GoogleRoutesService(
         string destination,
         List<string>? waypoints,
         CancellationToken cancellationToken = default,
-        IReadOnlyList<RoutePoint>? resolvedLocations = null)
+        IReadOnlyList<RoutePoint>? resolvedLocations = null,
+        DateTimeOffset? departureTime = null)
     {
         if (string.IsNullOrWhiteSpace(_options.ApiKey))
             throw new InvalidOperationException("Google Maps is enabled but GoogleMaps:ApiKey is not configured.");
+        ValidateDepartureTime(departureTime);
 
         var locations = resolvedLocations?.ToList() ?? [];
         if (resolvedLocations is null)
@@ -57,18 +59,20 @@ public sealed class GoogleRoutesService(
             locations.Add(await GeocodeAsync(destination, cancellationToken));
         }
 
-        var payload = new
+        var payload = new Dictionary<string, object?>
         {
-            origin = ToWaypoint(locations[0]),
-            destination = ToWaypoint(locations[^1]),
-            intermediates = locations
+            ["origin"] = ToWaypoint(locations[0]),
+            ["destination"] = ToWaypoint(locations[^1]),
+            ["intermediates"] = locations
                 .Skip(1)
                 .SkipLast(1)
                 .Select(point => ToWaypoint(point, via: true))
                 .ToArray(),
-            travelMode = "DRIVE",
-            routingPreference = "TRAFFIC_AWARE"
+            ["travelMode"] = "DRIVE",
+            ["routingPreference"] = "TRAFFIC_AWARE"
         };
+        if (departureTime.HasValue)
+            payload["departureTime"] = departureTime.Value;
 
         using var request = new HttpRequestMessage(HttpMethod.Post, _options.RoutesUrl)
         {
@@ -153,5 +157,22 @@ public sealed class GoogleRoutesService(
     {
         var value = duration.GetString()?.TrimEnd('s');
         return double.Parse(value ?? throw new JsonException("Google returned an invalid duration."), CultureInfo.InvariantCulture);
+    }
+
+    private static void ValidateDepartureTime(DateTimeOffset? departureTime)
+    {
+        if (!departureTime.HasValue)
+            return;
+
+        var now = DateTimeOffset.UtcNow;
+        if (departureTime.Value <= now)
+            throw new ArgumentOutOfRangeException(
+                nameof(departureTime),
+                "Google Routes requires a future departureTime for driving routes.");
+
+        if (departureTime.Value > now.AddDays(365))
+            throw new ArgumentOutOfRangeException(
+                nameof(departureTime),
+                "Google Routes accepts driving departure times no more than 365 days in the future.");
     }
 }

@@ -95,9 +95,11 @@ Use the Postman collection in `postman/` or `TimeEstimationAPI/TimeEstimationAPI
 ### Example Request (`POST /api/routes/estimate`)
 ```json
 {
-  "source": "Aalborg Station, Denmark",
-  "destination": "Karolinelundsvej 45, 9000 Aalborg, Denmark",
-  "departureTime": "2026-10-27T14:30:00+01:00"
+  "source": "Thulevej 22, 4.tv, 9210 Aalborg SØ, Denmark",
+  "destination": "Gallery Hair, Hadsundvej 140A, 9000 Aalborg, Denmark",
+  "via": ["Circle K, Hadsundvej 212, 9220 Aalborg, Denmark"],
+  "departureTime": "2027-01-31T14:30:00+01:00",
+  "useGoogleMaps": true
 }
 ```
 
@@ -114,7 +116,7 @@ This runs:
 |---|---|
 | API tests | Unit and in-process integration tests |
 | ML tests | Python unit and ASGI integration tests |
-| Live provider tests | Public OSRM and Nominatim smoke tests |
+| Live provider tests | Public OSRM and Nominatim smoke tests, plus one Google Routes request when configured |
 | E2E tests | Black-box tests against the local API and ML services |
 
 The script starts and stops the local services required by E2E tests. Use
@@ -137,7 +139,7 @@ dotnet test .\TimeEstimationAPI.LiveTests\TimeEstimationAPI.LiveTests.csproj
 dotnet test .\TimeEstimationAPI.E2ETests\TimeEstimationAPI.E2ETests.csproj
 ```
 
-Live tests contact public services and may be rate-limited or temporarily unavailable. Google Maps is deliberately not contacted.
+Live tests contact public services and may be rate-limited or temporarily unavailable. The Google Routes smoke test reads its API key from `ml-service\.env` or the environment and makes one billable request per live test run when configured, but without a key that test is skipped. Offline Google Routes tests use a saved response fixture and never call Google. That fixture is a fixed response snapshot, i.e. running tests does not update it. 
 
 For .NET category filtering, append `--filter "Category=Unit"` or `--filter "Category=Integration"`; ML tests use `-m unit` or `-m integration`.
 

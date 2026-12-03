@@ -39,6 +39,38 @@ public sealed class RouteDataCollectorTests
         Assert.Contains("No route provider", exception.Message);
     }
 
+    [Fact]
+    public async Task CollectAsync_passes_an_explicit_departure_time_to_providers()
+    {
+        var provider = new SuccessfulProvider("working");
+        var collector = CreateCollector(provider);
+        var departureTime = new DateTimeOffset(2027, 1, 31, 14, 30, 0, TimeSpan.FromHours(1));
+
+        await collector.CollectAsync(
+            new RouteRequest
+            {
+                Source = "A",
+                Destination = "B",
+                DepartureTime = departureTime
+            },
+            CancellationToken.None);
+
+        Assert.Equal(departureTime, provider.ReceivedDepartureTime);
+    }
+
+    [Fact]
+    public async Task CollectAsync_leaves_provider_departure_time_unset_when_request_omits_it()
+    {
+        var provider = new SuccessfulProvider("working");
+        var collector = CreateCollector(provider);
+
+        await collector.CollectAsync(
+            new RouteRequest { Source = "A", Destination = "B" },
+            CancellationToken.None);
+
+        Assert.Null(provider.ReceivedDepartureTime);
+    }
+
     private static RouteDataCollector CreateCollector(params IRouteProvider[] providers)
     {
         var osmTagEnricher = new OsmTagEnricher(
@@ -70,21 +102,26 @@ public sealed class RouteDataCollectorTests
             string destination,
             List<string>? waypoints,
             CancellationToken cancellationToken = default,
-            IReadOnlyList<RoutePoint>? resolvedLocations = null) =>
+            IReadOnlyList<RoutePoint>? resolvedLocations = null,
+            DateTimeOffset? departureTime = null) =>
             throw new HttpRequestException("provider unavailable");
     }
 
     private sealed class SuccessfulProvider(string name) : IRouteProvider
     {
         public string Name => name;
+        public DateTimeOffset? ReceivedDepartureTime { get; private set; }
 
         public Task<ProviderRouteResult> GetRouteMetadataAsync(
             string source,
             string destination,
             List<string>? waypoints,
             CancellationToken cancellationToken = default,
-            IReadOnlyList<RoutePoint>? resolvedLocations = null) =>
-            Task.FromResult(new ProviderRouteResult
+            IReadOnlyList<RoutePoint>? resolvedLocations = null,
+            DateTimeOffset? departureTime = null)
+        {
+            ReceivedDepartureTime = departureTime;
+            return Task.FromResult(new ProviderRouteResult
             {
                 Provider = name,
                 DistanceMeters = 69,
@@ -99,6 +136,7 @@ public sealed class RouteDataCollectorTests
                     }
                 ]
             });
+        }
     }
 
     private sealed class StubGeocodingService : IGeocodingService

@@ -73,7 +73,7 @@ public sealed class ModelService
             {
                 ["viaCount"] = route.Via.Count,
                 ["segmentCount"] = route.Segments.Count,
-                ["departureTime"] = request.DepartureTime,
+                ["departureTime"] = route.DepartureTime,
                 ["source"] = request.Source ?? string.Empty,
                 ["destination"] = request.Destination ?? string.Empty,
                 ["via"] = request.Via ?? [],
@@ -147,7 +147,7 @@ public sealed class ModelService
             Source = request.Source ?? string.Empty,
             Destination = request.Destination ?? string.Empty,
             Via = request.Via,
-            DepartureTime = request.DepartureTime,
+            DepartureTime = request.DepartureTime ?? DateTimeOffset.UtcNow,
             DistanceMeters = segments.Sum(segment => segment.LengthMeters ?? 0),
             ProviderRouteTimeSeconds = null,
             Segments = segments,

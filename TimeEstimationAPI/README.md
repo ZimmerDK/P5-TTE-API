@@ -41,6 +41,7 @@ Settings can be configured in `appsettings.json` or via `.env` variables (see ml
   - `GoogleMaps:RoutesUrl`: Google Routes API endpoint. The default is `https://routes.googleapis.com/directions/v2:computeRoutes`.
 
 Google uses the existing OSM/Nominatim geocoding flow and does not geocode addresses itself. When enabled, its route-level duration and distance are returned as `googleComparison` alongside the primary provider and model estimate. The API does not expose Google estimates for individual model segments because Google route legs do not map one-to-one to the TTE-API's OSM-based segments.
+An explicitly supplied `departureTime` is forwarded to Google Routes. For Google driving requests, it must be in the future and no more than 365 days ahead; use an RFC 3339 value such as `2027-01-31T14:30:00+01:00`. If omitted, the API leaves it out of Google's request meaning Google uses the request time.
 Google comparison is opt-in and should remain disabled unless a request needs it. The API key shouldn't be committed to config or GitHub.
 
 Requests can set `useGoogleMaps` to `false` to opt out for that one request even when the Google comparison provider is enabled globally. If omitted, the configured launcher setting is used.

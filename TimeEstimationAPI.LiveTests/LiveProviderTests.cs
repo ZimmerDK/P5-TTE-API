@@ -53,6 +53,57 @@ public sealed class LiveProviderTests
         Assert.InRange(point.Longitude, 9.7, 10.2);
     }
 
+    [GoogleRoutesFact]
+    public async Task Google_routes_api_returns_route_data_for_Aalborg_route()
+    {
+        var configuration = GoogleRoutesTestConfiguration.Build();
+        var apiKey = configuration["GoogleMaps:ApiKey"];
+        if (string.IsNullOrWhiteSpace(apiKey))
+            throw new InvalidOperationException("The Google Routes live-test key disappeared after test discovery.");
+
+        using var client = new HttpClient
+        {
+            Timeout = TimeSpan.FromSeconds(20)
+        };
+        var departureTime = DateTimeOffset.UtcNow.AddDays(1);
+        var service = new GoogleRoutesService(
+            client,
+            Options.Create(new GoogleMapsOptions
+            {
+                Enabled = true,
+                ApiKey = apiKey,
+                RoutesUrl = configuration["GoogleMaps:RoutesUrl"]
+                    ?? "https://routes.googleapis.com/directions/v2:computeRoutes"
+            }),
+            Options.Create(new OsmOptions()),
+            new FixedGeocodingService(
+                new RoutePoint(9.9460390, 57.0213570),
+                new RoutePoint(9.9578180, 57.0283500)));
+
+        var result = await service.GetRouteMetadataAsync(
+            "Thulevej 44, 4.tv, 9210 Aalborg SØ, Denmark",
+            "Gallery Hair, Hadsundvej 140A, 9000 Aalborg, Denmark",
+            ["Circle K, Hadsundvej 212, 9220 Aalborg, Denmark"],
+            resolvedLocations:
+            [
+                new RoutePoint(9.9460390, 57.0213570),
+                new RoutePoint(9.9673010, 57.0203030),
+                new RoutePoint(9.9578180, 57.0283500)
+            ],
+            departureTime: departureTime);
+
+        Assert.Equal("Google Routes", result.Provider);
+        Assert.True(result.DistanceMeters > 0);
+        Assert.True(result.ProviderRouteTimeSeconds > 0);
+        Assert.True(result.StaticRouteTimeSeconds > 0);
+        Assert.NotEmpty(result.Segments);
+        Assert.All(result.Segments, segment =>
+        {
+            Assert.True(segment.LengthMeters > 0);
+            Assert.True(segment.ProviderSegmentTimeSeconds > 0);
+        });
+    }
+
     private sealed class FixedGeocodingService(
         RoutePoint source,
         RoutePoint destination) : IGeocodingService
