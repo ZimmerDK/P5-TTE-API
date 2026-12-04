@@ -196,6 +196,29 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
     }
 
     [Fact]
+    public async Task Model_estimate_returns_segment_enter_times_from_first_pass_predictions()
+    {
+        var departure = new DateTimeOffset(2027, 1, 31, 23, 59, 0, TimeSpan.FromHours(1));
+        using var client = CreateClient(new TestModelRunner([67, 420], 487));
+        var response = await client.PostAsJsonAsync("/api/routes/model-only", new
+        {
+            segments = new[]
+            {
+                new { lengthMeters = 1000 },
+                new { lengthMeters = 500 }
+            },
+            departureTime = departure
+        });
+
+        response.EnsureSuccessStatusCode();
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var segments = document.RootElement.GetProperty("route").GetProperty("segments");
+
+        Assert.Equal(departure, segments[0].GetProperty("enterTime").GetDateTimeOffset());
+        Assert.Equal(departure.AddSeconds(67), segments[1].GetProperty("enterTime").GetDateTimeOffset());
+    }
+
+    [Fact]
     [Trait("Category", "Unit")]
     public void GeocodingService_generates_correct_fallback_candidates()
     {

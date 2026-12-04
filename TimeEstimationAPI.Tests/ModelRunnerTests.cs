@@ -122,10 +122,40 @@ public sealed class ModelRunnerTests
         var features = Assert.Single(vector.SegmentFeatures);
 
         Assert.Equal(1, features["is_link"]);
+        Assert.Equal(0, features["road_class_id"]);
         Assert.Equal(expectedLocal.Month, features["month_enter_time"]);
         Assert.Equal(expectedLocal.Hour, features["hour_enter_time"]);
         Assert.Equal(expectedLocal.Minute, features["minute_enter_time"]);
         Assert.Equal(expectedLocal.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday ? 1 : 0, features["weekend_enter_time"]);
+    }
+
+    [Fact]
+    public void FeatureTransformer_uses_start_offsets_in_ordered_segment_time_features()
+    {
+        var departure = new DateTimeOffset(2027, 1, 31, 23, 58, 0, TimeSpan.FromHours(1));
+        var route = new UnifiedRoute
+        {
+            Source = "A",
+            Destination = "B",
+            DepartureTime = departure,
+            Segments =
+            [
+                new RouteSegment { Sequence = 1 },
+                new RouteSegment { Sequence = 0 }
+            ]
+        };
+
+        var vector = new FeatureTransformer().Transform(route, [0, 420]);
+        var segments = vector.SegmentFeatures.ToArray();
+        var expectedSecondEntry = departure.ToLocalTime().AddSeconds(420);
+
+        Assert.Equal(departure.ToLocalTime().Month, segments[0]["month_enter_time"]);
+        Assert.Equal(expectedSecondEntry.Month, segments[1]["month_enter_time"]);
+        Assert.Equal(expectedSecondEntry.Day, segments[1]["dayOfMonth_enter_time"]);
+        Assert.Equal(expectedSecondEntry.Hour, segments[1]["hour_enter_time"]);
+        Assert.Equal(expectedSecondEntry.Minute, segments[1]["minute_enter_time"]);
+        Assert.Equal(((int)expectedSecondEntry.DayOfWeek + 6) % 7, segments[1]["dayOfWeek_enter_time"]);
+        Assert.Equal(expectedSecondEntry.Hour, segments[1]["hour"]);
     }
 
     private static PythonModelRunner CreateRunner(HttpClient client) =>

@@ -580,7 +580,7 @@ public sealed class ProviderTests
 
     [Fact]
     [Trait("Category", "Unit")]
-    public void FeatureTransformer_keeps_missing_road_values_as_zero_model_features()
+    public void FeatureTransformer_maps_missing_road_type_to_unknown_class()
     {
         var route = new UnifiedRoute
         {
@@ -601,11 +601,75 @@ public sealed class ProviderTests
         var vector = new FeatureTransformer().Transform(route);
         var features = Assert.Single(vector.SegmentFeatures);
 
-        Assert.Equal(0d, features["road_class_id"]);
+        Assert.Equal(7, features["road_class_id"]);
         Assert.Equal(0, features["lanes"]);
         Assert.Equal(0d, features["speed_limit_kmh"]);
         Assert.Equal(0, features["lane_count"]);
         Assert.Equal(1d, vector.Sequence[0][^1]);
+    }
+
+    [Fact]
+    public async Task TrafficContextEnricher_preserves_radius_specific_context_features_for_model_rows()
+    {
+        using var httpClient = new HttpClient(new StubHttpMessageHandler(_ =>
+            JsonResponse("""
+            {
+              "roads": {"radii": {
+                "100": {
+                  "road_density_km_per_km2": 1.5,
+                  "intersection_density_per_km2": 2.5,
+                  "four_plus_intersection_density_per_km2": 0.5
+                },
+                "500": {
+                  "road_density_km_per_km2": 6.7,
+                  "intersection_density_per_km2": 7.7,
+                  "four_plus_intersection_density_per_km2": 1.5
+                }
+              }},
+              "features": {
+                "100": {
+                  "population_density_people_km2": 67,
+                  "built_up_fraction": 0.67,
+                  "built_volume_density_m3_per_m2": 6.7
+                },
+                "500": {
+                  "population_density_people_km2": 420,
+                  "built_up_fraction": 0.42,
+                  "built_volume_density_m3_per_m2": 69
+                }
+              },
+              "settlement": {"available": true, "code": 6}
+            }
+            """)))
+        {
+            BaseAddress = new Uri("http://context.test/")
+        };
+        var enricher = new TrafficContextEnricher(
+            httpClient,
+            Options.Create(new ContextOptions { RadiusMeters = 100 }),
+            NullLogger<TrafficContextEnricher>.Instance);
+        var enriched = await enricher.EnrichAsync(
+            [new RouteSegment
+            {
+                Sequence = 0,
+                Geometry = [new RoutePoint(10, 55)]
+            }],
+            CancellationToken.None);
+        var route = new UnifiedRoute
+        {
+            Source = "A",
+            Destination = "B",
+            Segments = enriched
+        };
+        var features = Assert.Single(new FeatureTransformer().Transform(route).SegmentFeatures);
+
+        Assert.Equal(420d, features["pop_density_500m"]);
+        Assert.Equal(0.42d, features["built_up_fraction_500m"]);
+        Assert.Equal(69d, features["built_volume_density_500m"]);
+        Assert.Equal(6.7d, features["road_density_500m"]);
+        Assert.Equal(7.7d, features["intersection_density_500m"]);
+        Assert.Equal(1.5d, features["four_plus_intersection_density_500m"]);
+        Assert.Equal(6d, features["settlement_code"]);
     }
 
     [Fact]
@@ -636,6 +700,21 @@ public sealed class ProviderTests
         Assert.Equal(0d, features["length_m"]);
         Assert.Equal(200d, features["speed_limit_kmh"]);
         Assert.Equal(20, features["lanes"]);
+    }
+
+    [Fact]
+    [Trait("Category", "Unit")]
+    public void RouteDataCollector_applies_the_extended_limit_only_to_motorways()
+    {
+        var result = RouteDataCollector.SplitSegments(
+        [
+            new RouteSegment { Sequence = 0, LengthMeters = 1200, RoadType = "motorway" },
+            new RouteSegment { Sequence = 1, LengthMeters = 450, RoadType = "motorway_link" }
+        ], maxSegmentLengthMeters: 200, motorwayMaxSegmentLengthMeters: 600);
+
+        Assert.Equal(5, result.Count);
+        Assert.All(result.Take(2), segment => Assert.Equal(600, segment.LengthMeters));
+        Assert.All(result.Skip(2), segment => Assert.Equal(150, segment.LengthMeters));
     }
 
     // Long provider segments should get split up, while their total time and length stay the same.

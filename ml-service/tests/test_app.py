@@ -185,6 +185,29 @@ def test_select_features_fills_missing_configured_values_with_zero():
 
 
 @pytest.mark.unit
+def test_to_seconds_applies_target_transform_and_segment_time_factor(monkeypatch):
+    monkeypatch.delenv("MODEL_INPUT_MODE", raising=False)
+    weekday_factors = [1.0] * 24
+    weekend_factors = [1.0] * 24
+    weekday_factors[8] = 2.0
+    weekend_factors[9] = 3.0
+
+    seconds = service._to_seconds(
+        np.log(np.array([67.0, 420.0])),
+        [
+            {"hour_enter_time": 8, "weekend_enter_time": 0},
+            {"hour_enter_time": 9, "weekend_enter_time": 1},
+        ],
+        {
+            "target_transform": "log_time",
+            "time_factor": {"weekday": weekday_factors, "weekend": weekend_factors},
+        },
+    )
+
+    assert seconds == pytest.approx([134.0, 1260.0])
+
+
+@pytest.mark.unit
 def test_model_path_rejects_an_unsupported_model_name(monkeypatch):
     monkeypatch.delenv("MODEL_PATH", raising=False)
     monkeypatch.setenv("MODEL_NAME", "UnsupportedModel")
