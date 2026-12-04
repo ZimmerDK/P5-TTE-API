@@ -78,6 +78,7 @@ Content-Type: application/json
   "source": "Aalborg Station, Denmark",
   "destination": "Karolinelundsvej 45, 9000 Aalborg, Denmark",
   "via": [],
+  "timeZoneId": "Europe/Copenhagen",
   "departureTime": "2027-01-31T14:30:00+01:00",
   "useGoogleMaps": false
 }
@@ -90,6 +91,7 @@ Content-Type: application/json
   "source": "Thulevej 44, 4.tv, 9210 Aalborg SØ, Denmark",
   "destination": "Gallery Hair, Hadsundvej 140A, 9000 Aalborg, Denmark",
   "via": ["Circle K, Hadsundvej 212, 9220 Aalborg, Denmark"],
+  "timeZoneId": "Europe/Copenhagen",
   "departureTime": "2027-01-31T14:30:00+01:00",
   "useGoogleMaps": true
 }
@@ -102,6 +104,7 @@ Content-Type: application/json
   "source": "Aalborg Station, Denmark",
   "destination": "Aalborg Universitet, Denmark",
   "via": [],
+  "timeZoneId": "Europe/Copenhagen",
   "departureTime": "2027-01-31T14:30:00+01:00",
   "useGoogleMaps": false
 }
@@ -114,6 +117,7 @@ Content-Type: application/json
   "source": "København H, Copenhagen",
   "destination": "Nyhavn, Copenhagen",
   "via": [],
+  "timeZoneId": "Europe/Copenhagen",
   "departureTime": "2027-01-31T14:30:00+01:00",
   "useGoogleMaps": false
 }
@@ -164,6 +168,7 @@ Content-Type: application/json
       "isTunnel": false
     }
   ],
+  "timeZoneId": "Europe/Copenhagen",
   "departureTime": "2027-01-31T14:30:00+01:00"
 }
 

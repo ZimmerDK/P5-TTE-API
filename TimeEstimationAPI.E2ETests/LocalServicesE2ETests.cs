@@ -43,7 +43,8 @@ public sealed class LocalServicesE2ETests
                     isBridge = false,
                     isTunnel = false
                 }
-            }
+            },
+            timeZoneId = "Europe/Copenhagen"
         });
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -59,7 +60,8 @@ public sealed class LocalServicesE2ETests
         using var response = await _client.PostAsJsonAsync("/api/routes/estimate", new
         {
             source = "synthetic source",
-            destination = "synthetic destination"
+            destination = "synthetic destination",
+            timeZoneId = "Etc/UTC"
         });
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);

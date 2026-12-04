@@ -50,6 +50,7 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
             source = "A",
             destination = "B",
             via = new[] { "C", "D" },
+            timeZoneId = "Europe/Copenhagen",
             departureTime = "2027-01-31T14:30:00+01:00",
         });
 
@@ -67,6 +68,7 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
             source = "Stockholm",
             destination = "Gothenburg",
             via = Array.Empty<string>(),
+            timeZoneId = "Europe/Stockholm",
             departureTime = "2027-01-31T14:30:00+01:00",
         });
 
@@ -135,6 +137,7 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
                     isIntersection = true
                 }
             },
+            timeZoneId = "Europe/Copenhagen",
             departureTime = "2027-01-31T14:30:00+01:00",
         });
 
@@ -155,6 +158,7 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
             source = "Stockholm",
             destination = "Gothenburg",
             via = Array.Empty<string>(),
+            timeZoneId = "Europe/Stockholm",
             departureTime = "2027-01-31T14:30:00+01:00",
         });
 
@@ -185,6 +189,7 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
                     isTunnel = false
                 }
             },
+            timeZoneId = "Europe/Copenhagen",
             departureTime = "2027-01-31T14:30:00+01:00",
         });
 
@@ -196,10 +201,11 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
     }
 
     [Fact]
-    public async Task Model_estimate_returns_segment_enter_times_from_first_pass_predictions()
+    public async Task Model_estimate_returns_segment_entry_times_from_final_sequential_predictions()
     {
         var departure = new DateTimeOffset(2027, 1, 31, 23, 59, 0, TimeSpan.FromHours(1));
-        using var client = CreateClient(new TestModelRunner([67, 420], 487));
+        var runner = new TestModelRunner([67, 420], 487);
+        using var client = CreateClient(runner);
         var response = await client.PostAsJsonAsync("/api/routes/model-only", new
         {
             segments = new[]
@@ -207,6 +213,7 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
                 new { lengthMeters = 1000 },
                 new { lengthMeters = 500 }
             },
+            timeZoneId = "Europe/Copenhagen",
             departureTime = departure
         });
 
@@ -216,6 +223,82 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
 
         Assert.Equal(departure, segments[0].GetProperty("enterTime").GetDateTimeOffset());
         Assert.Equal(departure.AddSeconds(67), segments[1].GetProperty("enterTime").GetDateTimeOffset());
+        Assert.Equal(1, runner.PredictionCalls);
+    }
+
+    [Fact]
+    public async Task Model_estimate_interprets_departure_clock_in_origin_time_zone()
+    {
+        var runner = new TestModelRunner([67], 67);
+        using var client = CreateClient(runner);
+        var response = await client.PostAsJsonAsync("/api/routes/model-only", new
+        {
+            segments = new[] { new { lengthMeters = 1000 } },
+            timeZoneId = "Europe/Copenhagen",
+            departureTime = "2027-01-31T16:30:00+09:00"
+        });
+
+        response.EnsureSuccessStatusCode();
+        Assert.NotNull(runner.LastFeatureVector);
+        Assert.Equal(new DateTimeOffset(2027, 1, 31, 16, 30, 0, TimeSpan.FromHours(1)),
+            runner.LastFeatureVector!.DepartureTime);
+        Assert.Equal(16, runner.LastFeatureVector.SegmentFeatures[0]["hour_enter_time"]);
+    }
+
+    [Fact]
+    public async Task Model_estimate_resolves_origin_time_zone_from_segment_geometry()
+    {
+        var runner = new TestModelRunner([67], 67);
+        using var client = CreateClient(runner);
+        var response = await client.PostAsJsonAsync("/api/routes/model-only", new
+        {
+            segments = new[]
+            {
+                new
+                {
+                    lengthMeters = 1000,
+                    geometry = new[] { new { longitude = -97.7431, latitude = 30.2672 } }
+                }
+            },
+            departureTime = "2027-01-31T16:30:00+09:00"
+        });
+
+        response.EnsureSuccessStatusCode();
+        Assert.NotNull(runner.LastFeatureVector);
+        Assert.Equal(new DateTimeOffset(2027, 1, 31, 16, 30, 0, TimeSpan.FromHours(-6)),
+            runner.LastFeatureVector!.DepartureTime);
+        Assert.Equal("America/Chicago", runner.LastFeatureVector.SegmentTimeZoneIds[0]);
+        Assert.Equal(16, runner.LastFeatureVector.SegmentFeatures[0]["hour_enter_time"]);
+    }
+
+    [Fact]
+    public async Task Model_estimate_requires_a_time_zone_when_model_only_segments_have_no_geometry()
+    {
+        var response = await _client.PostAsJsonAsync("/api/routes/model-only", new
+        {
+            segments = new[] { new { lengthMeters = 1000 } }
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Contains("timeZoneId is required", document.RootElement.GetProperty("detail").GetString());
+    }
+
+    [Theory]
+    [InlineData("2027-03-28T02:30:00+01:00")]
+    [InlineData("2027-10-31T02:30:00+02:00")]
+    public async Task Model_estimate_rejects_nonexistent_or_ambiguous_origin_departure_times(string departureTime)
+    {
+        var response = await _client.PostAsJsonAsync("/api/routes/model-only", new
+        {
+            segments = new[] { new { lengthMeters = 1000 } },
+            timeZoneId = "Europe/Copenhagen",
+            departureTime
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Contains("daylight-saving transition", document.RootElement.GetProperty("detail").GetString());
     }
 
     [Fact]
@@ -293,7 +376,8 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
         {
             source = "A",
             destination = "B",
-            segments = (object?)null
+            segments = (object?)null,
+            timeZoneId = "Etc/UTC"
         });
 
         response.EnsureSuccessStatusCode();
@@ -313,7 +397,8 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
             {
                 new { lengthMeters = 1000 },
                 new { lengthMeters = 500 }
-            }
+            },
+            timeZoneId = "Europe/Copenhagen"
         });
 
         Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
@@ -330,7 +415,8 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
         using var client = CreateClient(new TestModelRunner([null], 0));
         var response = await client.PostAsJsonAsync("/api/routes/model-only", new
         {
-            segments = new[] { new { lengthMeters = 1000 } }
+            segments = new[] { new { lengthMeters = 1000 } },
+            timeZoneId = "Europe/Copenhagen"
         });
 
         Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
@@ -349,6 +435,7 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
             source = "A",
             destination = "B",
             via = new[] { "", "C", "  " },
+            timeZoneId = "Europe/Copenhagen",
             departureTime = "2027-01-31T14:30:00+01:00"
         });
 
@@ -434,12 +521,19 @@ public sealed class ApiTests : IClassFixture<WebApplicationFactory<Program>>
         IReadOnlyList<double?>? segmentTimes = null,
         double? routeTime = null) : ITravelTimeModelRunner
     {
+        public int PredictionCalls { get; private set; }
+        public RouteFeatureVector? LastFeatureVector { get; private set; }
+
         public Task<ModelPrediction> PredictAsync(
             RouteFeatureVector featureVector,
-            CancellationToken cancellationToken) =>
-            Task.FromResult(new ModelPrediction(
+            CancellationToken cancellationToken)
+        {
+            PredictionCalls++;
+            LastFeatureVector = featureVector;
+            return Task.FromResult(new ModelPrediction(
                 routeTime ?? featureVector.Sequence.Length,
                 segmentTimes ?? Enumerable.Repeat<double?>(1, featureVector.Sequence.Length).ToArray(),
                 "test-model"));
+        }
     }
 }

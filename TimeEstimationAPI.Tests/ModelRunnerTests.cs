@@ -41,6 +41,41 @@ public sealed class ModelRunnerTests
     }
 
     [Fact]
+    public async Task PredictAsync_sends_departure_instant_and_segment_time_zones()
+    {
+        string? requestBody = null;
+        using var client = new HttpClient(new StubHandler(request =>
+        {
+            requestBody = request.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = JsonContent.Create(new
+                {
+                    estimated_travel_time_seconds = 67.0,
+                    segment_predictions = new double?[] { 67.0 },
+                    model_name = "test-regressor"
+                })
+            };
+        }));
+        var runner = CreateRunner(client);
+        var departureTime = new DateTimeOffset(2027, 1, 31, 15, 30, 0, TimeSpan.FromHours(1));
+
+        await runner.PredictAsync(
+            new RouteFeatureVector
+            {
+                SegmentFeatures = [new Dictionary<string, object?> { ["length_m"] = 67 }],
+                DepartureTime = departureTime,
+                SegmentTimeZoneIds = ["Europe/Copenhagen"]
+            },
+            CancellationToken.None);
+
+        using var document = JsonDocument.Parse(requestBody!);
+        Assert.Equal(departureTime, document.RootElement.GetProperty("departureTime").GetDateTimeOffset());
+        Assert.Equal("Europe/Copenhagen",
+            document.RootElement.GetProperty("segmentTimeZoneIds")[0].GetString());
+    }
+
+    [Fact]
     public async Task PredictAsync_maps_non_success_response_to_model_service_error()
     {
         using var client = new HttpClient(new StubHandler(_ =>
@@ -130,32 +165,30 @@ public sealed class ModelRunnerTests
     }
 
     [Fact]
-    public void FeatureTransformer_uses_start_offsets_in_ordered_segment_time_features()
+    public void FeatureTransformer_uses_each_segments_time_zone_for_time_features()
     {
-        var departure = new DateTimeOffset(2027, 1, 31, 23, 58, 0, TimeSpan.FromHours(1));
+        var departure = new DateTimeOffset(2027, 1, 31, 14, 30, 0, TimeSpan.FromHours(1));
         var route = new UnifiedRoute
         {
             Source = "A",
             Destination = "B",
             DepartureTime = departure,
+            TimeZoneId = "Europe/Copenhagen",
             Segments =
             [
-                new RouteSegment { Sequence = 1 },
-                new RouteSegment { Sequence = 0 }
+                new RouteSegment { Sequence = 1, TimeZoneId = "America/Chicago" },
+                new RouteSegment { Sequence = 0, TimeZoneId = "Europe/Copenhagen" }
             ]
         };
 
-        var vector = new FeatureTransformer().Transform(route, [0, 420]);
+        var vector = new FeatureTransformer().Transform(route);
         var segments = vector.SegmentFeatures.ToArray();
-        var expectedSecondEntry = departure.ToLocalTime().AddSeconds(420);
 
-        Assert.Equal(departure.ToLocalTime().Month, segments[0]["month_enter_time"]);
-        Assert.Equal(expectedSecondEntry.Month, segments[1]["month_enter_time"]);
-        Assert.Equal(expectedSecondEntry.Day, segments[1]["dayOfMonth_enter_time"]);
-        Assert.Equal(expectedSecondEntry.Hour, segments[1]["hour_enter_time"]);
-        Assert.Equal(expectedSecondEntry.Minute, segments[1]["minute_enter_time"]);
-        Assert.Equal(((int)expectedSecondEntry.DayOfWeek + 6) % 7, segments[1]["dayOfWeek_enter_time"]);
-        Assert.Equal(expectedSecondEntry.Hour, segments[1]["hour"]);
+        Assert.Equal(14, segments[0]["hour_enter_time"]);
+        Assert.Equal(7, segments[1]["hour_enter_time"]);
+        Assert.Equal(31, segments[1]["dayOfMonth_enter_time"]);
+        Assert.Equal("Europe/Copenhagen", vector.SegmentTimeZoneIds[0]);
+        Assert.Equal("America/Chicago", vector.SegmentTimeZoneIds[1]);
     }
 
     private static PythonModelRunner CreateRunner(HttpClient client) =>

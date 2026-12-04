@@ -6,13 +6,11 @@ namespace TimeEstimationAPI.Services;
 public sealed class FeatureTransformer
 {
     /// <param name="route">The route to build model rows for.</param>
-    /// <param name="segmentStartOffsetsSeconds">
-    /// Optional seconds after departure at which each ordered segment is entered. When given, each
-    /// segment's time features use that moment instead of the departure time.
-    /// </param>
-    public RouteFeatureVector Transform(UnifiedRoute route, IReadOnlyList<double>? segmentStartOffsetsSeconds = null)
+    public RouteFeatureVector Transform(UnifiedRoute route)
     {
-        var localDeparture = route.DepartureTime.ToLocalTime();
+        var fallbackTimeZone = route.TimeZoneId is null
+            ? TimeZoneInfo.Local
+            : RouteTimeZoneResolver.GetTimeZoneInfo(route.TimeZoneId);
 
         var segments = route.Segments.Count > 0
             ? route.Segments
@@ -54,9 +52,11 @@ public sealed class FeatureTransformer
                 var builtVolDensity = Math.Max(segment.BuiltVolumeDensity ?? 0, 0);
                 var isLink = segment.RoadType?.Contains("link", StringComparison.OrdinalIgnoreCase) == true ? 1 : 0;
                 var isOneway = segment.IsOneway == true;
-                var enterTime = segmentStartOffsetsSeconds is null
-                    ? localDeparture
-                    : localDeparture.AddSeconds(segmentStartOffsetsSeconds[index]);
+                var timeZoneId = segment.TimeZoneId ?? route.TimeZoneId;
+                var timeZone = timeZoneId is null
+                    ? fallbackTimeZone
+                    : RouteTimeZoneResolver.GetTimeZoneInfo(timeZoneId);
+                var enterTime = TimeZoneInfo.ConvertTime(route.DepartureTime, timeZone);
 
                 // Value for this radius from the context service, or the fallback when it is not available
                 double Context(string featureName, double fallback) =>
@@ -117,6 +117,10 @@ public sealed class FeatureTransformer
         {
             Sequence = sequence,
             SegmentFeatures = segmentFeatures,
+            DepartureTime = route.DepartureTime,
+            SegmentTimeZoneIds = orderedSegments
+                .Select(segment => segment.TimeZoneId ?? route.TimeZoneId ?? TimeZoneInfo.Local.Id)
+                .ToArray(),
             ModelName = "route_time_model_v1"
         };
     }

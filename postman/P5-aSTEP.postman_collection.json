@@ -194,7 +194,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"source\": \"Thulevej 44, 4.tv, 9210 Aalborg SØ, Denmark\",\n  \"destination\": \"Gallery Hair, Hadsundvej 140A, 9000 Aalborg, Denmark\",\n  \"via\": [\"Circle K, Hadsundvej 212, 9220 Aalborg\"],\n  \"departureTime\": \"2027-01-31T14:30:00+01:00\",\n  \"useGoogleMaps\": true\n}"
+              "raw": "{\n  \"source\": \"Thulevej 44, 4.tv, 9210 Aalborg SØ, Denmark\",\n  \"destination\": \"Gallery Hair, Hadsundvej 140A, 9000 Aalborg, Denmark\",\n  \"via\": [\"Circle K, Hadsundvej 212, 9220 Aalborg\"],\n  \"timeZoneId\": \"Europe/Copenhagen\",\n  \"departureTime\": \"2027-01-31T14:30:00+01:00\",\n  \"useGoogleMaps\": true\n}"
             },
             "url": {
               "raw": "{{apiBaseUrl}}/api/routes/estimate",
@@ -241,7 +241,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"source\": \"Aalborg Station, Denmark\",\n  \"destination\": \"Karolinelundsvej 45, 9000 Aalborg, Denmark\",\n  \"via\": [],\n  \"departureTime\": \"2027-01-31T14:30:00+01:00\",\n  \"useGoogleMaps\": false\n}"
+              "raw": "{\n  \"source\": \"Aalborg Station, Denmark\",\n  \"destination\": \"Karolinelundsvej 45, 9000 Aalborg, Denmark\",\n  \"via\": [],\n  \"timeZoneId\": \"Europe/Copenhagen\",\n  \"departureTime\": \"2027-01-31T14:30:00+01:00\",\n  \"useGoogleMaps\": false\n}"
             },
             "url": {
               "raw": "{{apiBaseUrl}}/api/routes/estimate",
@@ -288,7 +288,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"source\": \"Aalborg Station, Denmark\",\n  \"destination\": \"Aalborg Universitet, Denmark\",\n  \"via\": [],\n  \"departureTime\": \"2027-01-31T14:30:00+01:00\",\n  \"useGoogleMaps\": false\n}"
+              "raw": "{\n  \"source\": \"Aalborg Station, Denmark\",\n  \"destination\": \"Aalborg Universitet, Denmark\",\n  \"via\": [],\n  \"timeZoneId\": \"Europe/Copenhagen\",\n  \"departureTime\": \"2027-01-31T14:30:00+01:00\",\n  \"useGoogleMaps\": false\n}"
             },
             "url": {
               "raw": "{{apiBaseUrl}}/api/routes/estimate",
@@ -335,7 +335,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"source\": \"København H, Copenhagen\",\n  \"destination\": \"Nyhavn, Copenhagen\",\n  \"via\": [],\n  \"departureTime\": \"2027-01-31T14:30:00+01:00\",\n  \"useGoogleMaps\": false\n}"
+              "raw": "{\n  \"source\": \"København H, Copenhagen\",\n  \"destination\": \"Nyhavn, Copenhagen\",\n  \"via\": [],\n  \"timeZoneId\": \"Europe/Copenhagen\",\n  \"departureTime\": \"2027-01-31T14:30:00+01:00\",\n  \"useGoogleMaps\": false\n}"
             },
             "url": {
               "raw": "{{apiBaseUrl}}/api/routes/estimate",
@@ -377,7 +377,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"segments\": [\n    {\n      \"lengthMeters\": 67,\n      \"roadType\": \"residential\",\n      \"speedLimitKmh\": 50,\n      \"laneCount\": 2,\n      \"isRoundabout\": false,\n      \"hasTrafficSignal\": true,\n      \"isIntersection\": true,\n      \"isBridge\": false,\n      \"isTunnel\": false\n    },\n    {\n      \"lengthMeters\": 42,\n      \"roadType\": \"motorway\",\n      \"speedLimitKmh\": 110,\n      \"laneCount\": 3,\n      \"isRoundabout\": false,\n      \"hasTrafficSignal\": false,\n      \"isIntersection\": false,\n      \"isBridge\": true,\n      \"isTunnel\": false\n    },\n    {\n      \"lengthMeters\": 150,\n      \"roadType\": \"primary\",\n      \"speedLimitKmh\": 80,\n      \"laneCount\": 2,\n      \"isRoundabout\": true,\n      \"hasTrafficSignal\": false,\n      \"isIntersection\": false,\n      \"isBridge\": false,\n      \"isTunnel\": false\n    }\n  ],\n                  \"departureTime\": \"2027-01-31T14:30:00+01:00\"\n}"
+              "raw": "{\n  \"segments\": [\n    {\n      \"lengthMeters\": 67,\n      \"roadType\": \"residential\",\n      \"speedLimitKmh\": 50,\n      \"laneCount\": 2,\n      \"isRoundabout\": false,\n      \"hasTrafficSignal\": true,\n      \"isIntersection\": true,\n      \"isBridge\": false,\n      \"isTunnel\": false\n    },\n    {\n      \"lengthMeters\": 42,\n      \"roadType\": \"motorway\",\n      \"speedLimitKmh\": 110,\n      \"laneCount\": 3,\n      \"isRoundabout\": false,\n      \"hasTrafficSignal\": false,\n      \"isIntersection\": false,\n      \"isBridge\": true,\n      \"isTunnel\": false\n    },\n    {\n      \"lengthMeters\": 150,\n      \"roadType\": \"primary\",\n      \"speedLimitKmh\": 80,\n      \"laneCount\": 2,\n      \"isRoundabout\": true,\n      \"hasTrafficSignal\": false,\n      \"isIntersection\": false,\n      \"isBridge\": false,\n      \"isTunnel\": false\n    }\n  ],\n  \"timeZoneId\": \"Europe/Copenhagen\",\n  \"departureTime\": \"2027-01-31T14:30:00+01:00\"\n}"
             },
             "url": {
               "raw": "{{apiBaseUrl}}/api/routes/model-only",

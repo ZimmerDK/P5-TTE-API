@@ -33,6 +33,15 @@ Launcher waits for the Python model service to be read/"healthy" before starting
 Use `-ApiOnly` when you made changes to only the C# code, so that the ML service doesn't reload. 
 The launcher also uses `--no-restore` for local reloads; run `dotnet restore` after changing project dependencies.
 
+##### Launcher script switches
+When running the app, these optional switches can enable integrations that are off by default:
+- `-UseOsrm` uses the live public OSRM routing and Nominatim geocoding services instead of the placeholder local development route provider. 
+- `-UseOverpass` fetches additional OpenStreetMap road tags, such as speed limits and lane counts, through Overpass. 
+- `-UseContext` adds spatial density features from the configured Context microservice. Launcher does **not** start that service; configure its URL and make sure it is available. 
+- `-UseGoogle` enables an optional Google Routes comparison. It requires a Google Maps API key and may make billable requests; see the Google Routes section below. 
+
+You can combine switches, for example `.\Start-LocalServices.ps1 -UseOsrm -UseOverpass -UseContext -UseGoogle`. These options are also supported by `.\Reload-Services.ps1`.
+
 ### Optional Google Routes comparison
 Google Maps integration is disabled by default. 
 Do not paste the API key into chat, source code, `appsettings.json`, Postman, or a committed file. Put it only in the ignored local `ml-service\.env` file:
@@ -92,16 +101,21 @@ Use the Postman collection in `postman/` or `TimeEstimationAPI/TimeEstimationAPI
 | `/api/routes/model-only` | `POST` | Model test endpoint: accepts explicit segment features and returns ML predictions directly. |
 | `/health` | `GET` | Simple health check endpoint for liveness verification. |
 
+See the [TTE-API Input/Output Guide](./API_INPUT_OUTPUT_GUIDE.md) for request fields, response examples, and time semantics.
+
 ### Example Request (`POST /api/routes/estimate`)
 ```json
 {
   "source": "Thulevej 22, 4.tv, 9210 Aalborg SØ, Denmark",
   "destination": "Gallery Hair, Hadsundvej 140A, 9000 Aalborg, Denmark",
   "via": ["Circle K, Hadsundvej 212, 9220 Aalborg, Denmark"],
+  "timeZoneId": "Europe/Copenhagen",
   "departureTime": "2027-01-31T14:30:00+01:00",
   "useGoogleMaps": true
 }
 ```
+
+In a request, `"via"` is optional. `"useGoogleMaps` and `"timeZoneId` can both also be omitted, and `"timeZoneId` does **not** override the source departureTime. 
 
 ---
 

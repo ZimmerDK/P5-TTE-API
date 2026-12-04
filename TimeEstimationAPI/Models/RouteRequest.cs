@@ -26,6 +26,15 @@ public sealed record RouteRequest
     /// <summary>Ordered road segments supplied by the caller.</summary>
     public List<RouteSegmentInput> Segments { get; init; } = [];
 
+    /// <summary>
+    /// IANA time zone for routes without geometry. When geometry is supplied, its coordinates determine the segment time zones.
+    /// </summary>
+    public string? TimeZoneId { get; init; }
+
+    /// <summary>
+    /// Local wall-clock time at the route origin. Any offset in the supplied value is ignored;
+    /// the route origin's ("source") time zone determines the actual instant.
+    /// </summary>
     public DateTimeOffset? DepartureTime { get; init; }
 }
 
@@ -33,6 +42,8 @@ public sealed record RouteSegmentInput
 {
     /// <summary>Physical length, in meters, of this caller-supplied route segment.</summary>
     public double LengthMeters { get; init; }
+    /// <summary>Ordered coordinates along this segment, when available.</summary>
+    public IReadOnlyList<RoutePoint> Geometry { get; init; } = [];
     /// <summary>Road classification reported by the caller when known.</summary>
     public string? RoadType { get; init; }
     /// <summary>Posted or inferred speed limit in kilometres per hour.</summary>

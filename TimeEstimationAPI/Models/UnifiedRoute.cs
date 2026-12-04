@@ -19,6 +19,7 @@ public sealed record RouteSegment
 
     /// <summary>Moment the model assumed this segment is entered: departure plus the predicted times of all earlier segments.</summary>
     public DateTimeOffset? EnterTime { get; init; }
+    public string? TimeZoneId { get; init; }
 
     public long? OsmWayId { get; init; }
     public string? RoadType { get; init; }
@@ -77,6 +78,7 @@ public sealed record UnifiedRoute
     public IReadOnlyList<string> Via { get; init; } = [];
 
     public DateTimeOffset DepartureTime { get; init; }
+    public string? TimeZoneId { get; init; }
     public double? DistanceMeters { get; init; }
     public string? RoadType { get; init; }
     public double? SpeedLimitKmh { get; init; }

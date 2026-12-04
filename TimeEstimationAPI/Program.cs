@@ -85,6 +85,7 @@ builder.Services.AddSingleton<IEnumerable<IRouteProvider>>(serviceProvider =>
 });
 builder.Services.AddTransient<RouteDataCollector>();
 builder.Services.AddSingleton<FeatureTransformer>();
+builder.Services.AddSingleton<RouteTimeZoneResolver>();
 builder.Services.AddSingleton<ITravelTimeModelRunner, PythonModelRunner>();
 builder.Services.AddTransient<ModelService>();
 
@@ -123,7 +124,7 @@ app.MapPost("/api/routes/estimate", async (RouteRequest request, ModelService mo
 })
 .WithName("EstimateRoute")
 .WithSummary("Estimates route travel time.")
-.WithDescription("Estimates travel time for supplied route segments or a route obtained from a configured provider.")
+.WithDescription("Estimates travel time for supplied route segments or a route obtained from a configured provider. Segment predictions run sequentially using route-local time zones; when route geometry is unavailable, provide an IANA timeZoneId.")
 .Produces<RouteResponse>(StatusCodes.Status200OK)
 .ProducesValidationProblem()
 .ProducesProblem(StatusCodes.Status400BadRequest)
@@ -175,7 +176,7 @@ app.MapPost("/api/routes/model-only", async (
 })
 .WithName("EstimateModelFromSegments")
 .WithSummary("Estimates travel time from supplied segments using only the model.")
-.WithDescription("Transforms explicit segment features and calls the configured Python model service without querying a route provider.")
+.WithDescription("Transforms explicit segment features and calls the configured Python model service without querying a route provider. Supply segment geometry or an IANA timeZoneId; departureTime is interpreted as origin-local wall time.")
 .Produces<RouteResponse>(StatusCodes.Status200OK)
 .ProducesValidationProblem()
 .ProducesProblem(StatusCodes.Status502BadGateway)

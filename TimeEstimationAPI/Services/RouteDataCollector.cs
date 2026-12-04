@@ -11,6 +11,7 @@ public sealed class RouteDataCollector(
     OsmTagEnricher osmTagEnricher,
     TrafficContextEnricher contextEnricher,
     IGeocodingService geocodingService,
+    RouteTimeZoneResolver timeZoneResolver,
     IOptions<OsmOptions> osmOptions,
     IOptions<GoogleMapsOptions> googleMapsOptions)
 {
@@ -21,7 +22,6 @@ public sealed class RouteDataCollector(
             ?? throw new ArgumentException("Source is required when routing from locations.");
         var destination = request.Destination
             ?? throw new ArgumentException("Destination is required when routing from locations.");
-        var departureTime = request.DepartureTime ?? DateTimeOffset.UtcNow;
         var providerData = new List<RouteProviderData>();
         var configuredGoogleEnabled = googleMapsOptions.Value.Enabled;
         var useGoogleMaps = request.UseGoogleMaps ?? configuredGoogleEnabled;
@@ -36,11 +36,20 @@ public sealed class RouteDataCollector(
             configuredGoogleEnabled,
             request.UseGoogleMaps);
         IReadOnlyList<RoutePoint>? resolvedLocations = null;
-        var geocodingProviders = activeProviders
-            .Where(provider => provider is OsrmService or ValhallaService or GoogleRoutesService)
-            .ToArray();
-        if (geocodingProviders.Length > 1)
+        var usesOnlyDevelopmentProvider = activeProviders.Length > 0 &&
+            activeProviders.All(provider => provider is DevelopmentRouteProvider);
+        if (!usesOnlyDevelopmentProvider)
             resolvedLocations = await ResolveLocationsAsync(source, destination, request.Via, cancellationToken);
+
+        var originTimeZoneId = resolvedLocations is { Count: > 0 }
+            ? timeZoneResolver.ResolveTimeZoneId(resolvedLocations[0])
+            : request.TimeZoneId is not null
+                ? timeZoneResolver.ValidateTimeZoneId(request.TimeZoneId)
+                : throw new ArgumentException(
+                    "Could not resolve the route origin time zone. Provide route coordinates or an IANA timeZoneId.",
+                    nameof(request));
+        var departureTime = timeZoneResolver.ResolveDepartureTime(request.DepartureTime, originTimeZoneId);
+        DateTimeOffset? providerDepartureTime = request.DepartureTime.HasValue ? departureTime : null;
 
         foreach (var provider in activeProviders)
         {
@@ -52,7 +61,7 @@ public sealed class RouteDataCollector(
                     request.Via,
                     cancellationToken,
                     resolvedLocations,
-                    request.DepartureTime);
+                    providerDepartureTime);
                 // OSRM supplies the route geometry; Overpass supplies the OSM tags.
                 if (provider is OsrmService)
                     data.Segments = await osmTagEnricher.EnrichAsync(data.Segments, cancellationToken);
@@ -65,6 +74,10 @@ public sealed class RouteDataCollector(
                 // and the model predicts unrealistically slow motorways for 200 m pieces.
                 data.Segments = SplitSegments(data.Segments, 200.0, motorwayMaxSegmentLengthMeters: 600.0);
                 data.Segments = await contextEnricher.EnrichAsync(data.Segments, cancellationToken);
+                data.Segments = data.Segments.Select(segment => segment with
+                {
+                    TimeZoneId = timeZoneResolver.ResolveSegmentTimeZoneId(segment, originTimeZoneId)
+                }).ToArray();
                 providerData.Add(ToProviderData(data));
             }
             catch (HttpRequestException exception)
@@ -104,6 +117,7 @@ public sealed class RouteDataCollector(
             Destination = destination,
             Via = request.Via,
             DepartureTime = departureTime,
+            TimeZoneId = originTimeZoneId,
             DistanceMeters = primary.DistanceMeters,
             RoadType = primary.RoadType,
             SpeedLimitKmh = primary.SpeedLimitKmh,

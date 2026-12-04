@@ -1,6 +1,8 @@
 import os
 from contextlib import asynccontextmanager
+from datetime import datetime, timedelta, timezone
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import joblib
 import numpy as np
@@ -31,6 +33,14 @@ class PredictionRequest(BaseModel):
     segment_features: list[dict[str, Any]] = Field(
         default_factory=list,
         validation_alias=AliasChoices("segmentFeatures", "segment_features"),
+    )
+    departure_time: datetime | None = Field(
+        default=None,
+        validation_alias=AliasChoices("departureTime", "departure_time"),
+    )
+    segment_time_zone_ids: list[str] | None = Field(
+        default=None,
+        validation_alias=AliasChoices("segmentTimeZoneIds", "segment_time_zone_ids"),
     )
 
 
@@ -111,11 +121,24 @@ def predict(request: PredictionRequest) -> PredictionResponse:
         raise HTTPException(status_code=503, detail="Model is not loaded.")
     if not request.segment_features:
         raise HTTPException(status_code=400, detail="At least one segment is required.")
+    if (request.departure_time is None) != (request.segment_time_zone_ids is None):
+        raise HTTPException(
+            status_code=422,
+            detail="departureTime and segmentTimeZoneIds must be provided together.",
+        )
+    if request.segment_time_zone_ids is not None and len(request.segment_time_zone_ids) != len(request.segment_features):
+        raise HTTPException(
+            status_code=422,
+            detail="The number of segmentTimeZoneIds must match the number of segments.",
+        )
 
     try:
-        predictions = _predict(model, request)
         model_config = getattr(app.state, "model_config", None)
-        if model_config is not None:
+        if request.departure_time is not None and request.segment_time_zone_ids is not None:
+            predictions = _predict_sequentially(model, request, model_config)
+        else:
+            predictions = _predict(model, request)
+        if model_config is not None and request.departure_time is None:
             predictions = _to_seconds(np.asarray(predictions, dtype=float), request.segment_features, model_config)
     except (TypeError, ValueError, KeyError) as exception:
         raise HTTPException(status_code=422, detail=f"Model input was rejected: {exception}") from exception
@@ -143,6 +166,63 @@ def _predict(model: Any, request: PredictionRequest) -> Any:
     ]
     model_input = pd.DataFrame(rows)
     return model.predict(model_input)
+
+
+def _predict_sequentially(
+    model: Any,
+    request: PredictionRequest,
+    model_config: dict[str, Any] | None,
+) -> np.ndarray:
+    departure_time = request.departure_time
+    time_zone_ids = request.segment_time_zone_ids
+    if departure_time is None or time_zone_ids is None:
+        raise ValueError("Sequential prediction requires a departure time and segment time zones.")
+    if departure_time.tzinfo is None or departure_time.utcoffset() is None:
+        raise ValueError("Sequential prediction requires an offset-aware departure time.")
+
+    current_time = departure_time.astimezone(timezone.utc)
+    predictions: list[float] = []
+    feature_names = _get_model_feature_names(model)
+    for source_segment, time_zone_id in zip(request.segment_features, time_zone_ids):
+        segment = dict(source_segment)
+        enter_time = current_time.astimezone(ZoneInfo(time_zone_id))
+        _set_time_features(segment, enter_time)
+
+        model_input = pd.DataFrame([_select_features(segment, feature_names)])
+        values = np.asarray(model.predict(model_input), dtype=float).reshape(-1)
+        if values.size != 1:
+            raise HTTPException(status_code=500, detail="Model returned an invalid segment prediction.")
+        if model_config is not None:
+            values = _to_seconds(values, [segment], model_config)
+
+        seconds = float(values[0])
+        if not np.isfinite(seconds):
+            raise HTTPException(status_code=500, detail="Model returned no finite prediction.")
+        if seconds < 0:
+            raise HTTPException(status_code=500, detail="Model returned a negative segment duration.")
+
+        predictions.append(seconds)
+        try:
+            current_time += timedelta(seconds=seconds)
+        except OverflowError as exception:
+            raise HTTPException(status_code=500, detail="Model returned an invalid segment duration.") from exception
+
+    return np.asarray(predictions, dtype=float)
+
+
+def _set_time_features(segment: dict[str, Any], enter_time: datetime) -> None:
+    weekday = enter_time.weekday()
+    segment["month_enter_time"] = enter_time.month
+    segment["dayOfMonth_enter_time"] = enter_time.day
+    segment["hour_enter_time"] = enter_time.hour
+    segment["minute_enter_time"] = enter_time.minute
+    segment["dayOfWeek_enter_time"] = weekday
+    segment["weekend_enter_time"] = int(weekday >= 5)
+
+    segment["hour"] = enter_time.hour
+    segment["minute"] = enter_time.minute
+    segment["day_of_week"] = (weekday + 1) % 7
+    segment["month"] = enter_time.month
 
 
 def _to_seconds(values: np.ndarray, segments: list[dict[str, Any]], config: dict[str, Any]) -> np.ndarray:

@@ -66,16 +66,22 @@ before changing routing, feature engineering, or model integration.
 - [x] Stop presenting fallback placeholder values for unavailable speed limits, lane counts, and road types as fetched data. Preserve missing-data provenance while keeping the fixed model feature vector compatible.
 
 ## Define time semantics
-- [ ] Decide whether departure-time features use UTC, the route's local
-      timezone, or an explicitly supplied timezone.
-- [ ] Make the API and training pipeline use the same choice, including daylight
-      saving-time behavior.
+- [x] Decide that departure-time features use the route's local timezone.
+      Interpret the supplied date/time as origin-local wall time and ignore its
+      serialized offset; resolve route coordinates to IANA time zones.
+- [ ] Verify the training pipeline uses route-local civil time. Its source is
+      not present in this repository.
 - [x] Give each segment the time it is entered instead of the departure time.
-      `ModelService` currently predicts twice: pass 1 at departure time, pass 2
-      with start times from the pass 1 predictions.
-- [ ] Replace the two passes with exact sequential prediction: predict segment
-      0, add its time to the clock, predict segment 1 at that time, and so on.
-      This is more correct, since each start time then comes from the final
-      predictions of the earlier segments. Done per HTTP call it would be ~600
-      calls for a long route, so do the loop inside the Python ml-service (it
-      would then need to build the `*_enter_time` features from a timestamp).
+      Convert the running instant to each segment's local time zone.
+- [x] Replace the two passes with exact sequential prediction inside the Python
+      ML service. Each final segment duration advances the clock before the
+      next segment is predicted, with one API-to-ML HTTP request per route.
+            - Replace the two passes with exact sequential prediction: predict segment 
+            0, add its time to the clock, predict segment 1 at that time, and so on. 
+            This is more correct, since each start time then comes from the final 
+            predictions of the earlier segments. Done per HTTP call it would be ~600 
+            calls for a long route, so do the loop inside the Python ml-service (it 
+            would then need to build the `*_enter_time` features from a timestamp). 
+- [x] Reject nonexistent or ambiguous local departure times at DST transitions;
+      trips that cross a transition advance by elapsed time and remain supported.
+- [x] Require an IANA `timeZoneId` for geometry-less model-only segments.

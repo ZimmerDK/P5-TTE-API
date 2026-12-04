@@ -34,7 +34,9 @@ public sealed class PythonModelRunner(
     {
         var request = new PythonPredictionRequest(
             featureVector.ModelName,
-            featureVector.SegmentFeatures);
+            featureVector.SegmentFeatures,
+            featureVector.DepartureTime,
+            featureVector.DepartureTime is null ? null : featureVector.SegmentTimeZoneIds);
 
         HttpResponseMessage response;
         try
@@ -89,7 +91,9 @@ public sealed class PythonModelRunner(
 
     private sealed record PythonPredictionRequest(
         string ModelName,
-        IReadOnlyList<IReadOnlyDictionary<string, object?>> SegmentFeatures);
+        IReadOnlyList<IReadOnlyDictionary<string, object?>> SegmentFeatures,
+        DateTimeOffset? DepartureTime,
+        IReadOnlyList<string>? SegmentTimeZoneIds);
 
     private sealed record PythonPredictionResponse(
         [property: JsonPropertyName("estimated_travel_time_seconds")]

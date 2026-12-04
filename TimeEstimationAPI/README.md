@@ -41,13 +41,18 @@ Settings can be configured in `appsettings.json` or via `.env` variables (see ml
   - `GoogleMaps:RoutesUrl`: Google Routes API endpoint. The default is `https://routes.googleapis.com/directions/v2:computeRoutes`.
 
 Google uses the existing OSM/Nominatim geocoding flow and does not geocode addresses itself. When enabled, its route-level duration and distance are returned as `googleComparison` alongside the primary provider and model estimate. The API does not expose Google estimates for individual model segments because Google route legs do not map one-to-one to the TTE-API's OSM-based segments.
-An explicitly supplied `departureTime` is forwarded to Google Routes. For Google driving requests, it must be in the future and no more than 365 days ahead; use an RFC 3339 value such as `2027-01-31T14:30:00+01:00`. If omitted, the API leaves it out of Google's request meaning Google uses the request time.
+For Google driving requests, the resolved departureTime instant must be in the future and no more than 365 days ahead. If `departureTime` is omitted, the API leaves it out of Google's request, meaning Google uses the request timestamp.
 Google comparison is opt-in and should remain disabled unless a request needs it. The API key shouldn't be committed to config or GitHub.
 
 Requests can set `useGoogleMaps` to `false` to opt out for that one request even when the Google comparison provider is enabled globally. If omitted, the configured launcher setting is used.
 
 Comparison deltas use `Google – comparison`: a positive value means Google estimated more seconds (i.e. slower), a negative value means Google estimated fewer seconds (i.e. faster), while zero means they matched.
 Time values and time deltas in API JSON responses are rounded to at most five decimal places. Distance and feature values are not rounded by this setting.
+
+---
+
+`departureTime` is the local wall-clock time at the route origin. Its date/time components are used and any supplied UTC offset is ignored; the origin coordinates determine the time zone and actual instant. For example, `2027-01-31T16:30:00+09:00` for an origin in Denmark means 16:30 in Denmark, not the instant represented by `+09:00`. Spring-forward times that do not exist and fall-back times that occur twice are rejected. Trips that cross a daylight-saving transition are supported: each segment's entry instant is converted to that segment's local time zone before its features are built.
+When route geometry is unavailable—including geometry-less requests to `/api/routes/model-only` and the synthetic development provider—provide `timeZoneId` using an IANA identifier such as `Europe/Copenhagen` or `America/Chicago`. When segment geometry is supplied, coordinates determine each segment's time zone. Sequential prediction runs inside the Python service in a single HTTP request; each predicted duration advances the route clock before predicting the next segment. The API returns each segment's resolved `enterTime`.
 
 ---
 

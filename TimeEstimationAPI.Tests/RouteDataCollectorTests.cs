@@ -44,9 +44,9 @@ public sealed class RouteDataCollectorTests
     {
         var provider = new SuccessfulProvider("working");
         var collector = CreateCollector(provider);
-        var departureTime = new DateTimeOffset(2027, 1, 31, 14, 30, 0, TimeSpan.FromHours(1));
+        var departureTime = new DateTimeOffset(2027, 1, 31, 16, 30, 0, TimeSpan.FromHours(9));
 
-        await collector.CollectAsync(
+        var route = await collector.CollectAsync(
             new RouteRequest
             {
                 Source = "A",
@@ -55,7 +55,44 @@ public sealed class RouteDataCollectorTests
             },
             CancellationToken.None);
 
-        Assert.Equal(departureTime, provider.ReceivedDepartureTime);
+        Assert.Equal(new DateTimeOffset(2027, 1, 31, 16, 30, 0, TimeSpan.FromHours(1)), provider.ReceivedDepartureTime);
+        Assert.Equal("Europe/Copenhagen", route.TimeZoneId);
+        Assert.Equal("Europe/Copenhagen", Assert.Single(route.Segments).TimeZoneId);
+    }
+
+    [Fact]
+    public void RouteTimeZoneResolver_interprets_wall_time_in_the_route_time_zone()
+    {
+        var resolver = new RouteTimeZoneResolver();
+        var departure = resolver.ResolveDepartureTime(
+            new DateTimeOffset(2027, 1, 31, 16, 30, 0, TimeSpan.FromHours(9)),
+            "Europe/Copenhagen");
+
+        Assert.Equal(new DateTimeOffset(2027, 1, 31, 16, 30, 0, TimeSpan.FromHours(1)), departure);
+    }
+
+    [Theory]
+    [InlineData(2027, 3, 28, 2, 30)]
+    [InlineData(2027, 10, 31, 2, 30)]
+    public void RouteTimeZoneResolver_rejects_nonexistent_and_ambiguous_wall_times(
+        int year, int month, int day, int hour, int minute)
+    {
+        var resolver = new RouteTimeZoneResolver();
+        var departure = new DateTimeOffset(year, month, day, hour, minute, 0, TimeSpan.Zero);
+
+        var exception = Assert.Throws<ArgumentException>(() =>
+            resolver.ResolveDepartureTime(departure, "Europe/Copenhagen"));
+
+        Assert.Contains("daylight-saving transition", exception.Message);
+    }
+
+    [Fact]
+    public void RouteTimeZoneResolver_finds_time_zones_from_route_coordinates()
+    {
+        var resolver = new RouteTimeZoneResolver();
+
+        Assert.Equal("Europe/Copenhagen", resolver.ResolveTimeZoneId(new RoutePoint(12.5683, 55.6761)));
+        Assert.Equal("America/Chicago", resolver.ResolveTimeZoneId(new RoutePoint(-97.7431, 30.2672)));
     }
 
     [Fact]
@@ -89,6 +126,7 @@ public sealed class RouteDataCollectorTests
             osmTagEnricher,
             contextEnricher,
             new StubGeocodingService(),
+            new RouteTimeZoneResolver(),
             Options.Create(new OsmOptions()),
             Options.Create(new GoogleMapsOptions()));
     }

@@ -9,17 +9,20 @@ public sealed class ModelService
     private readonly FeatureTransformer _featureTransformer;
     private readonly ITravelTimeModelRunner _modelRunner;
     private readonly TrafficContextEnricher _contextEnricher;
+    private readonly RouteTimeZoneResolver _timeZoneResolver;
 
     public ModelService(
         RouteDataCollector collector,
         FeatureTransformer featureTransformer,
         ITravelTimeModelRunner modelRunner,
-        TrafficContextEnricher contextEnricher)
+        TrafficContextEnricher contextEnricher,
+        RouteTimeZoneResolver timeZoneResolver)
     {
         _collector = collector;
         _featureTransformer = featureTransformer;
         _modelRunner = modelRunner;
         _contextEnricher = contextEnricher;
+        _timeZoneResolver = timeZoneResolver;
     }
 
     /// <summary>
@@ -36,27 +39,61 @@ public sealed class ModelService
 
         if (request.Segments.Count > 0)
         {
+            var originTimeZoneId = route.Segments
+                .OrderBy(segment => segment.Sequence)
+                .SelectMany(segment => segment.Geometry)
+                .Select(point => (string?)_timeZoneResolver.ResolveTimeZoneId(point))
+                .FirstOrDefault()
+                ?? (request.TimeZoneId is not null
+                    ? _timeZoneResolver.ValidateTimeZoneId(request.TimeZoneId)
+                    : throw new ArgumentException(
+                        "A timeZoneId is required when model-only segments do not include route geometry.",
+                        nameof(request)));
+            route = route with
+            {
+                DepartureTime = _timeZoneResolver.ResolveDepartureTime(request.DepartureTime, originTimeZoneId),
+                TimeZoneId = originTimeZoneId,
+                Segments = route.Segments.Select(segment => segment with
+                {
+                    TimeZoneId = _timeZoneResolver.ResolveSegmentTimeZoneId(segment, originTimeZoneId)
+                }).ToArray()
+            };
+
             var enrichedSegments = await _contextEnricher.EnrichAsync(route.Segments, cancellationToken);
             route = route with { Segments = enrichedSegments };
         }
 
-        // Pass 1 gives every segment the departure time. Pass 2 gives each segment the time it is
-        // reached: departure plus the pass 1 times of all earlier segments. Exact would be predicting
-        // segment by segment, see TODO.md.
-        var (firstPassTimes, _) = await PredictSegmentsAsync(route, null, cancellationToken);
-        var startOffsets = new double[firstPassTimes.Length];
-        for (var index = 1; index < startOffsets.Length; index++)
-            startOffsets[index] = startOffsets[index - 1] + firstPassTimes[index - 1];
-
-        var (segmentPredictions, modelName) = await PredictSegmentsAsync(route, startOffsets, cancellationToken);
-        route = route with
+        route = route with { Segments = route.Segments.OrderBy(segment => segment.Sequence).ToArray() };
+        var vector = _featureTransformer.Transform(route);
+        var prediction = await _modelRunner.PredictAsync(vector, cancellationToken);
+        if (prediction.ModelSegmentTimes.Count != route.Segments.Count)
         {
-            Segments = route.Segments.Select((segment, index) => segment with
+            throw new ModelServiceUnavailableException(
+                $"The model returned {prediction.ModelSegmentTimes.Count} segment predictions for {route.Segments.Count} route segments.");
+        }
+
+        var segmentPredictions = prediction.ModelSegmentTimes
+            .Select(value => value ?? throw new ModelServiceUnavailableException(
+                "The model returned a missing segment prediction."))
+            .ToArray();
+        if (segmentPredictions.Any(value => !double.IsFinite(value) || value < 0))
+            throw new ModelServiceUnavailableException("The model returned an invalid segment duration.");
+
+        var elapsedSeconds = 0d;
+        var predictedSegments = new RouteSegment[route.Segments.Count];
+        for (var index = 0; index < route.Segments.Count; index++)
+        {
+            var segment = route.Segments[index];
+            predictedSegments[index] = segment with
             {
                 ModelSegmentTimeSeconds = segmentPredictions[index],
-                EnterTime = route.DepartureTime.AddSeconds(startOffsets[index])
-            }).ToArray()
-        };
+                EnterTime = TimeZoneInfo.ConvertTime(
+                    route.DepartureTime.ToUniversalTime().AddSeconds(elapsedSeconds),
+                    RouteTimeZoneResolver.GetTimeZoneInfo(segment.TimeZoneId ?? route.TimeZoneId!))
+            };
+            elapsedSeconds += segmentPredictions[index];
+        }
+        route = route with { Segments = predictedSegments };
 
         return new RouteResponse
         {
@@ -65,7 +102,7 @@ public sealed class ModelService
             RouteProvider = route.SelectedProvider,
             RouteDistanceM = route.DistanceMeters ?? 0,
             GoogleComparison = CreateGoogleComparison(route, segmentPredictions),
-            ModelName = modelName,
+            ModelName = prediction.ModelName,
             Route = route,
             Features = new Dictionary<string, object>
             {
@@ -109,27 +146,6 @@ public sealed class ModelService
         };
     }
 
-    /// <summary>Predicts one time per route segment, with each segment entered at departure plus its start offset.</summary>
-    private async Task<(double[] Times, string ModelName)> PredictSegmentsAsync(
-        UnifiedRoute route,
-        IReadOnlyList<double>? startOffsets,
-        CancellationToken cancellationToken)
-    {
-        var vector = _featureTransformer.Transform(route, startOffsets);
-        var prediction = await _modelRunner.PredictAsync(vector, cancellationToken);
-        if (prediction.ModelSegmentTimes.Count != route.Segments.Count)
-        {
-            throw new ModelServiceUnavailableException(
-                $"The model returned {prediction.ModelSegmentTimes.Count} segment predictions for {route.Segments.Count} route segments.");
-        }
-
-        var times = prediction.ModelSegmentTimes
-            .Select(value => value ?? throw new ModelServiceUnavailableException(
-                "The model returned a missing segment prediction."))
-            .ToArray();
-        return (times, prediction.ModelName);
-    }
-
     /// <summary>Runs only the configured model for an explicit segment route.</summary>
     public Task<RouteResponse> EstimateSegmentsAsync(
         RouteRequest request,
@@ -147,6 +163,7 @@ public sealed class ModelService
         {
             Sequence = index,
             LengthMeters = segment.LengthMeters,
+            Geometry = segment.Geometry,
             RoadType = segment.RoadType,
             SpeedLimitKmh = segment.SpeedLimitKmh,
             LaneCount = segment.LaneCount,
