@@ -27,6 +27,20 @@ public sealed class RouteDataCollectorTests
     }
 
     [Fact]
+    public async Task CollectAsync_prefers_osrm_over_other_available_providers()
+    {
+        var collector = CreateCollector(
+            new SuccessfulProvider("Valhalla"),
+            new SuccessfulProvider("OSRM"));
+
+        var route = await collector.CollectAsync(
+            new RouteRequest { Source = "A", Destination = "B" },
+            CancellationToken.None);
+
+        Assert.Equal("OSRM", route.SelectedProvider);
+    }
+
+    [Fact]
     public async Task CollectAsync_throws_when_all_providers_fail()
     {
         var collector = CreateCollector(new FailingProvider("first"), new FailingProvider("second"));

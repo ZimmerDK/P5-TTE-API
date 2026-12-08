@@ -12,7 +12,7 @@ before changing routing, feature engineering, or model integration.
       intentionally neutral because this decision is still open.
 
 ## Make Valhalla work locally
-- [ ] Decide whether Valhalla support is still in scope. If it is not,
+- [x] Decide whether Valhalla support is still in scope. If it is not,
       remove `ValhallaService`, its configuration, and the related provider
       selection logic instead of carrying an unverified adapter.
 - [ ] Set up and verify a local Valhalla server with a small OSM `.osm.pbf`
@@ -20,8 +20,8 @@ before changing routing, feature engineering, or model integration.
 - [ ] Prefer a separate setup script and/or container for downloading map data,
       building tiles, and starting Valhalla. It can live in this GitHub project
       folder, but it should not run as part of the API request path.
-- [ ] Capture a real Valhalla response and update the adapter/tests from the
-      actual response shape.
+- [ ] Capture a real Valhalla response and implement/test an adapter against
+      the actual response shape.
 
 ## Improve OSM enrichment
 - [x] Query OSM way geometry through Overpass and split large route areas into

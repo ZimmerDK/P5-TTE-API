@@ -1,5 +1,5 @@
 # Travel Time Estimation API
-A 5th-semester project API for predicting route travel times using our ML model. It combines map data and routing from OpenStreetMap(OSM) providers (OSRM / Valhalla) with machine learning regression models running in a companion Python service.
+A 5th-semester project API for predicting route travel times using our ML model. It combines map data and routing from OpenStreetMap(OSM) providers (currently only OSRM) with machine learning regression models running in a companion Python service.
 
 ## Quickstart
 ### 1. First-time Setup
@@ -96,7 +96,7 @@ Use the Postman collection in `postman/` or `TimeEstimationAPI/TimeEstimationAPI
 ## Key Endpoints
 | Endpoint | Method | Description |
 |---|---|---|
-| `/api/routes/estimate` | `POST` | Full flow: fetches route from OSRM/Valhalla, extracts road features, and predicts travel time with the ML model. |
+| `/api/routes/estimate` | `POST` | Full flow: fetches a route from the configured provider, extracts road features, and predicts travel time with the ML model. |
 | `/api/routes/provider-data` | `POST` | Diagnostic endpoint: returns routing geometry, timings, and OSM tag enrichment without calling the ML model. |
 | `/api/routes/model-only` | `POST` | Model test endpoint: accepts explicit segment features and returns ML predictions directly. |
 | `/health` | `GET` | Simple health check endpoint for liveness verification. |
@@ -162,7 +162,6 @@ For .NET category filtering, append `--filter "Category=Unit"` or `--filter "Cat
 ## Project Structure
 - [`TimeEstimationAPI/`](./TimeEstimationAPI/README.md) — ASP.NET Core web API handling routing provider integration, OSM enrichment, and feature formatting.
 - [`TimeEstimationAPI/Services/OsrmService.cs`](./TimeEstimationAPI/Services/OsrmService.cs) — OSRM integration and route-step parsing.
-- [`TimeEstimationAPI/Services/ValhallaService.cs`](./TimeEstimationAPI/Services/ValhallaService.cs) — Valhalla routing integration.
 - [`TimeEstimationAPI/Services/DevelopmentRouteProvider.cs`](./TimeEstimationAPI/Services/DevelopmentRouteProvider.cs) — Offline provider used for local development.
 - [`ml-service/`](./ml-service/README.md) — FastAPI Python service that loads `.joblib` model artifacts and serves HTTP predictions.
 - [`Start-LocalServices.ps1`](./Start-LocalServices.ps1) — PowerShell script to launch local services in parallel.

@@ -4,7 +4,10 @@ using TimeEstimationAPI.Models;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
 
-/// <summary>Gets provider data and folds it into one route object for the model.</summary>
+/// <summary>
+/// Obtains route data from the configured providers, enriches its segments with
+/// road and traffic context, and combines the results into the route used by the model.
+/// </summary>
 public sealed class RouteDataCollector(
     IEnumerable<IRouteProvider> providers,
     ILogger<RouteDataCollector> logger,
@@ -25,6 +28,9 @@ public sealed class RouteDataCollector(
         var providerData = new List<RouteProviderData>();
         var configuredGoogleEnabled = googleMapsOptions.Value.Enabled;
         var useGoogleMaps = request.UseGoogleMaps ?? configuredGoogleEnabled;
+
+        // Google Routes is optional comparison data, so it is included only when
+        // enabled in config and not explicitly disabled by this request.
         var activeProviders = providers
             .Where(provider =>
                 provider is not GoogleRoutesService ||
@@ -38,9 +44,14 @@ public sealed class RouteDataCollector(
         IReadOnlyList<RoutePoint>? resolvedLocations = null;
         var usesOnlyDevelopmentProvider = activeProviders.Length > 0 &&
             activeProviders.All(provider => provider is DevelopmentRouteProvider);
+
+        // The development stub does not need coordinates, 
+        // so geocoding is skipped in that case so local use does not depend on external geocoder.
         if (!usesOnlyDevelopmentProvider)
             resolvedLocations = await ResolveLocationsAsync(source, destination, request.Via, cancellationToken);
 
+        // Interpret a supplied departure time as local wall-clock time at the route origin. 
+        // The same zone is also the fallback for segments without geometry.
         var originTimeZoneId = resolvedLocations is { Count: > 0 }
             ? timeZoneResolver.ResolveTimeZoneId(resolvedLocations[0])
             : request.TimeZoneId is not null
@@ -51,6 +62,8 @@ public sealed class RouteDataCollector(
         var departureTime = timeZoneResolver.ResolveDepartureTime(request.DepartureTime, originTimeZoneId);
         DateTimeOffset? providerDepartureTime = request.DepartureTime.HasValue ? departureTime : null;
 
+        // Collect providers independently: a known provider failure is recorded
+        // as unavailable without preventing another provider from supplying a route.
         foreach (var provider in activeProviders)
         {
             try
@@ -80,6 +93,8 @@ public sealed class RouteDataCollector(
                 }).ToArray();
                 providerData.Add(ToProviderData(data));
             }
+            // These failures make a provider unusable for this request, but are
+            // represented in ProviderData so the remaining providers can still be tried.
             catch (HttpRequestException exception)
             {
                 RecordProviderFailure(provider, providerData, "provider-unavailable", exception);
@@ -98,11 +113,16 @@ public sealed class RouteDataCollector(
             }
         }
 
-        var primary = providerData.FirstOrDefault(data => data.Provider == "Valhalla" && data.IsAvailable)
+        // Prefer OSRM when available; otherwise use the first usable configured
+        // provider, such as the development stub or Google Routes when enabled
+        // (Google Routes as the primary provider is currently untested).
+        var primary = providerData.FirstOrDefault(data => data.Provider == "OSRM" && data.IsAvailable)
             ?? providerData.FirstOrDefault(data => data.IsAvailable)
             ?? throw new RouteProviderUnavailableException(
                 "No route provider returned usable data.");
 
+        // Combine provider-reported omissions with required route fields that
+        // are absent, so callers can see what data the model did not receive.
         var missingData = new HashSet<string>(primary.MissingFields, StringComparer.OrdinalIgnoreCase);
         if (!primary.DistanceMeters.HasValue) missingData.Add("distanceMeters");
         if (!primary.ProviderRouteTimeSeconds.HasValue)
@@ -139,6 +159,9 @@ public sealed class RouteDataCollector(
         var locations = new List<RoutePoint>();
         locations.Add(await geocodingService.GeocodeAsync(
             osmOptions.Value.GeocodingUrl, source, cancellationToken));
+
+        // An unresolvable `via` point invalidates this route; 
+        // report which waypoint failed rather than exposing the geocoder's lower-level error.
         foreach (var waypoint in waypoints)
         {
             try
@@ -157,6 +180,8 @@ public sealed class RouteDataCollector(
         return locations;
     }
 
+    // Keep each provider's full result for diagnostics and comparisons, 
+    // while excluding provider-specific implementation details from the public route.
     private static RouteProviderData ToProviderData(ProviderRouteResult data) =>
         new()
         {
@@ -188,9 +213,10 @@ public sealed class RouteDataCollector(
     }
 
     /// <summary>
-    /// Splits long route segments into smaller sub-segments under <paramref name="maxSegmentLengthMeters"/> (default 200m),
-    /// or <paramref name="motorwayMaxSegmentLengthMeters"/> for motorways when given.
-    /// Scaled duration and length proportionally while preserving road type, speed limit, lanes, and OSM way IDs.
+    /// Splits long route segments into shorter model inputs, 
+    /// using <paramref name="maxSegmentLengthMeters"/> (default 200 m) or the optional motorway limit. 
+    /// Length and provider duration are divided evenly; road attributes are preserved, 
+    /// while endpoint-only features stay on the corresponding first or last piece.
     /// </summary>
     public static IReadOnlyList<RouteSegment> SplitSegments(
         IReadOnlyList<RouteSegment> segments,
@@ -209,6 +235,8 @@ public sealed class RouteDataCollector(
             var maxLength = string.Equals(segment.RoadType, "motorway", StringComparison.OrdinalIgnoreCase)
                 ? motorwayMaxSegmentLengthMeters ?? maxSegmentLengthMeters
                 : maxSegmentLengthMeters;
+
+            // Unchanged segments also receive a fresh, contiguous sequence number.
             if (length <= maxLength || length <= 0)
             {
                 result.Add(segment with { Sequence = sequence++ });
@@ -220,6 +248,7 @@ public sealed class RouteDataCollector(
             var subDuration = segment.ProviderSegmentTimeSeconds / partsCount;
             var points = segment.Geometry;
 
+            // Divide the existing geometry by point index; no new boundary coordinates are interpolated when a segment is split.
             for (var i = 0; i < partsCount; i++)
             {
                 IReadOnlyList<RoutePoint> subGeometry = [];

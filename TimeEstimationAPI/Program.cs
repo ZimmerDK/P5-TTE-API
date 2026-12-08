@@ -16,7 +16,6 @@ builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder.Services.AddMemoryCache();
 builder.Services.Configure<RouteModelOptions>(builder.Configuration.GetSection("Model"));
 builder.Services.Configure<OsmOptions>(builder.Configuration.GetSection("Osm"));
-builder.Services.Configure<ValhallaOptions>(builder.Configuration.GetSection("Valhalla"));
 builder.Services.Configure<ContextOptions>(builder.Configuration.GetSection("Context"));
 builder.Services.Configure<GoogleMapsOptions>(builder.Configuration.GetSection("GoogleMaps"));
 
@@ -26,12 +25,6 @@ builder.Services.AddHttpClient<OsrmService>(client =>
 {
     client.Timeout = TimeSpan.FromSeconds(15);
     client.DefaultRequestHeaders.UserAgent.ParseAdd("TimeEstimationAPI/1.0 (development)");
-});
-
-builder.Services.AddHttpClient<ValhallaService>(client =>
-{
-    client.Timeout = TimeSpan.FromSeconds(30);
-    client.DefaultRequestHeaders.UserAgent.ParseAdd("TimeEstimationAPI/1.0");
 });
 
 builder.Services.AddHttpClient<GoogleRoutesService>(client =>
@@ -68,11 +61,7 @@ builder.Services.AddHttpClient<IGeocodingService, GeocodingService>(client =>
 builder.Services.AddSingleton<IEnumerable<IRouteProvider>>(serviceProvider =>
 {
     var osmOptions = serviceProvider.GetRequiredService<Microsoft.Extensions.Options.IOptions<OsmOptions>>().Value;
-    var valhallaOptions = serviceProvider.GetRequiredService<Microsoft.Extensions.Options.IOptions<ValhallaOptions>>().Value;
     var providers = new List<IRouteProvider>();
-
-    if (valhallaOptions.Enabled)
-        providers.Add(serviceProvider.GetRequiredService<ValhallaService>());
 
     providers.Add(osmOptions.UseOsrm
         ? serviceProvider.GetRequiredService<OsrmService>()

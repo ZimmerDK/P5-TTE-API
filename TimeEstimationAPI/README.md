@@ -1,5 +1,5 @@
 # TimeEstimationAPI
-ASP.NET Core web service that orchestrates route data collection from map providers (OSRM / Valhalla), enriches route segments with OpenStreetMap tags (via Overpass), and formats feature matrices for travel time prediction.
+ASP.NET Core web service that orchestrates route data collection from the configured provider (live OSRM / others in future work), enriches route segments with OpenStreetMap tags (via Overpass), and formats feature matrices for travel time prediction.
 
 ## Quickstart
 Run the API locally using the .NET 10 SDK:
@@ -35,7 +35,6 @@ Settings can be configured in `appsettings.json` or via `.env` variables (see ml
   - `Context:Enabled`: Set to `true` to enrich route segments with spatial density context (road density, population density, built volume density) from the Context microservice. The launcher controls this with `-UseContext`.
   - `Context:BaseUrl`: Context service base URL. The shared default is in `appsettings.json`; override it in `ml-service\.env` for a different server.
   - `Context:ApiKey`: Optional API key sent as the `X-API-Key` header. Store it in the ignored `ml-service\.env` file, not in tracked configuration.
-  - `Valhalla:Enabled`: Set to `true` to use a local Valhalla routing server if available (TBD — Doesn't work at all yet).
   - `GoogleMaps:Enabled`: Set to `true` to make a Google Routes API comparison call with traffic-aware and no-traffic route durations. Disabled by default.
   - `GoogleMaps:ApiKey`: Server-side Google API key, supplied through the ignored `ml-service\.env` file as `GoogleMaps__ApiKey` or through user secrets.
   - `GoogleMaps:RoutesUrl`: Google Routes API endpoint. The default is `https://routes.googleapis.com/directions/v2:computeRoutes`.
@@ -60,7 +59,6 @@ When route geometry is unavailable—including geometry-less requests to `/api/r
 - [`Program.cs`](./Program.cs:1) — Dependency injection configuration and HTTP endpoint definitions.
 - [`Services/RouteProvider.cs`](./Services/RouteProvider.cs:1) — Shared route-provider contract, result model, and provider exception.
 - [`Services/OsrmService.cs`](./Services/OsrmService.cs:1) — OSRM integration and OSRM response parsing.
-- [`Services/ValhallaService.cs`](./Services/ValhallaService.cs:1) — Valhalla routing integration.
 - [`Services/DevelopmentRouteProvider.cs`](./Services/DevelopmentRouteProvider.cs:1) — Deterministic offline route provider used when live OSRM is disabled.
 - [`Services/RouteDataCollector.cs`](./Services/RouteDataCollector.cs:1) — Coordinates route queries across configured providers.
 - [`Services/OsmTagEnricher.cs`](./Services/OsmTagEnricher.cs:1) — Enriches route segments using Overpass OSM queries.
