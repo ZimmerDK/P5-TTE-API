@@ -1,3 +1,5 @@
+See the [aSTEP TTE API Contract](./API_CONTRACT.md) for the request and response schemas, endpoint behavior, and error semantics.
+
 # Travel Time Estimation API
 A 5th-semester project API for predicting route travel times using our ML model. It combines map data and routing from OpenStreetMap(OSM) providers (currently only OSRM) with machine learning regression models running in a companion Python service.
 
@@ -100,8 +102,6 @@ Use the Postman collection in `postman/` or `TimeEstimationAPI/TimeEstimationAPI
 | `/api/routes/provider-data` | `POST` | Diagnostic endpoint: returns routing geometry, timings, and OSM tag enrichment without calling the ML model. |
 | `/api/routes/model-only` | `POST` | Model test endpoint: accepts explicit segment features and returns ML predictions directly. |
 | `/health` | `GET` | Simple health check endpoint for liveness verification. |
-
-See the [TTE-API Input/Output Guide](./API_INPUT_OUTPUT_GUIDE.md) for request fields, response examples, and time semantics.
 
 ### Example Request (`POST /api/routes/estimate`)
 ```json
