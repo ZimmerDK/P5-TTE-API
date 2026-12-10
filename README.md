@@ -1,4 +1,5 @@
-See the [aSTEP TTE API Contract](./API_CONTRACT.md) for the request and response schemas, endpoint behavior, and error semantics.
+**SEE THE [aSTEP TTE API Contract](./API_CONTRACT.md) FOR THE REQUEST AND RESPONSE SCHEMAS, ENDPOINT BEHAVIOUR, AND ERROR SEMANTICS.**
+**The below readme is for development purposes, including how to start services, script flags/switches, testing, file structure, etc., so use the above API Contract for clients/users.**
 
 # Travel Time Estimation API
 A 5th-semester project API for predicting route travel times using our ML model. It combines map data and routing from OpenStreetMap(OSM) providers (currently only OSRM) with machine learning regression models running in a companion Python service.
